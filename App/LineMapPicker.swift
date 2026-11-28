@@ -150,6 +150,9 @@ struct HomeMap: View {
     /// and the dots on the map, stops too close together to tell apart as one (see `showStops`).
     @State private var allStops: [MapStop] = []
     @State private var stopsAround: [MapStop] = []
+    /// Whether the circle is out. It comes out as the stops do, and goes only once the map is clearly
+    /// further out than that: at the edge, a pinch or pan would have it blink in and out with every frame.
+    @State private var circling = false
     @State private var shownStops: [MapStop] = []
     /// The area the dots were last chosen for, and their squares' size (see `showStops`).
     @State private var dotsArea: MKMapRect?
@@ -290,10 +293,10 @@ struct HomeMap: View {
     private var selected: MapLine? { candidates.first { $0.id == selectedID } }
 
     /// Whether the circle is out: zoomed in to the stops, with no line picked yet.
-    private var isCircling: Bool { selectedID == nil && !stopsAround.isEmpty }
+    private var isCircling: Bool { selectedID == nil && circling }
     /// Nothing picked, nothing around, nothing looked at before: the card would have nothing to say, so the
     /// whole map is the map's.
-    private var cardEmpty: Bool { selected == nil && stopsAround.isEmpty && !lines.isEmpty && recent.isEmpty }
+    private var cardEmpty: Bool { selected == nil && !circling && !lines.isEmpty && recent.isEmpty }
 
     /// The lines stopping inside the circle, drawn up on the map while it's out.
     private var circleLineIDs: Set<String> {
@@ -855,7 +858,7 @@ struct HomeMap: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            if !stopsAround.isEmpty {
+                            if circling {
                                 // Back to the stops in the circle.
                                 Button { Journey.shared.tap("picker.line.close"); withAnimation(.snappy(duration: 0.25)) { deselect() } } label: {
                                     Image(systemName: "arrow.uturn.backward.circle.fill").font(.title2).foregroundStyle(.secondary)
@@ -1147,7 +1150,7 @@ struct HomeMap: View {
             return
         }
         // Zoomed out too far for the stops, a tap zooms in there.
-        guard !stopsAround.isEmpty else {
+        guard circling else {
             Journey.shared.tap("picker.map.zoom")
             return zoomIn(at: point, proxy: proxy)
         }
@@ -1601,12 +1604,20 @@ struct HomeMap: View {
     private func showStops(in rect: MKMapRect, metersPerPoint: Double? = nil) {
         let metersPerPoint = metersPerPoint ?? self.metersPerPoint
         let area = rect.insetBy(dx: -rect.width * 0.15, dy: -rect.height * 0.15)
-        let nearby = picking && mapSize.width > 0 && metersPerPoint < Self.stopsConsideredBelowMetersPerPoint
+        // Out, the circle stays a little further out than it comes in (see `circling`).
+        let slack = circling ? Self.circleSlack : 1
+        let nearby = picking && mapSize.width > 0 && metersPerPoint < Self.stopsConsideredBelowMetersPerPoint * slack
             ? allStops.filter { stop in
                 area.contains(MKMapPoint(stop.coordinate)) && (hiddenKinds.isEmpty || stop.lines?.contains(where: kindShows) ?? true)
             } : []
         let inView = nearby.lazy.filter { rect.contains(MKMapPoint($0.coordinate)) }.count
-        let around = inView <= Self.mostStopsInView ? nearby : []
+        let fewEnough = Double(inView) <= Double(Self.mostStopsInView) * slack
+        // In: once there are stops to tell apart. Out: once zoomed clearly past that (not for a stretch of
+        // water with none in it, where it stays, saying to slide it over a stop).
+        let circle = picking && mapSize.width > 0 && fewEnough
+            && (circling ? metersPerPoint < Self.stopsConsideredBelowMetersPerPoint * slack : !nearby.isEmpty)
+        if circle != circling { circling = circle }
+        let around = circle ? nearby : []
         if around.map(\.code) != stopsAround.map(\.code) { stopsAround = around }
 
         // The same dots while the map shows what they were chosen for, as closely zoomed.
@@ -1649,6 +1660,8 @@ struct HomeMap: View {
 
     /// Every stop around shows, for the circle, once no more than this many are in view.
     private static let mostStopsInView = 120
+    /// How much further out (in zoom and in stops in view) the circle stays than it comes in.
+    private static let circleSlack = 1.25
     /// Closer in than this, the stops' names show, as many as have room.
     private static let namesBelowMetersPerPoint = 4.5
     private static let mostNames = 40
@@ -1956,6 +1969,7 @@ struct HomeMap: View {
             if old.picking, !new.picking {
                 deselect()
                 stopsAround = []
+                circling = false
                 shownStops = []
                 dotsArea = nil
                 circleCodes = []
