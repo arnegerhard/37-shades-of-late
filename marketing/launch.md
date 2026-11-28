@@ -15,7 +15,7 @@ Status: `[ ]` to do, `[~]` in progress, `[x]` done.
 
 - [~] **Ratings prompt.** In the code (`RatingPrompt` in App/Bus37App.swift): on the fifth day the app is opened
       with a favorite kept, two seconds after that favorite's times come in, once per version. Needs a 1.2
-      release, so this one gates the timeline: bump the version, archive, submit.
+      release, so this one gates the timeline: 1.2 (build 20) is committed; archive and submit.
 - [ ] **Promo codes.** App Store Connect → the app → Promo Codes: 100 per version. Use them for testers'
       friends and to answer "$0.99? no thanks" in threads (offer ~20 per post, by DM).
 - [ ] **Campaign links**, so you can see which post sold what (App Analytics → Sources → Campaigns):
