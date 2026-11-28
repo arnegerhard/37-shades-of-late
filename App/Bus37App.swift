@@ -1,4 +1,5 @@
 import MapKit
+import StoreKit
 import SwiftUI
 import TipKit
 import WidgetKit
@@ -75,6 +76,7 @@ struct ContentView: View {
     @State private var feed = DepartureFeed()
     @State private var favoritesFeed = FavoritesFeed()
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.requestReview) private var requestReview
     /// The lines by number or name, from the picker's side, for those who know theirs.
     @State private var searchingLines = false
     @State private var pickerPath: [Line] = []
@@ -211,11 +213,15 @@ struct ContentView: View {
             StalkTip.canWatch = BusActivities.shared.isAvailable
             if !favorites.isEmpty { await StalkTip.homeWithFavorite.donate() }
         }
+        .task { if !favorites.isEmpty { RatingPrompt.noteDay() } }
+        // A kept stop's live times just came in, on a day it's been used enough: maybe now's the time to ask.
+        .task(id: feed.loaded) { await askForRating() }
         // A Lock Screen row's tap (see OpenStopIntent): as the app opens, or once it's open.
         .onReceive(NotificationCenter.default.publisher(for: WidgetTap.notification)) { _ in takeWidgetTap() }
         .onChange(of: scenePhase) {
             guard scenePhase == .active else { return }
             takeWidgetTap()
+            if !favorites.isEmpty { RatingPrompt.noteDay() }
             // Back after a while: maybe somewhere else now.
             if hereAsked.map({ Date.now.timeIntervalSince($0) > 20 * 60 }) ?? false { Task { await askWhere() } }
             // Live Activities can't end themselves once their bus is gone.
@@ -1726,6 +1732,21 @@ struct ContentView: View {
     }
 
     /// Whether `stop`'s times are followed live: a favorite, or the stop open for now in its city.
+    /// Asks for a rating once a favorite's departures are showing, if RatingPrompt says it's time, and nothing
+    /// else is going on: no sheet, no reordering, no walkthrough. A moment's wait, so it isn't in the way of
+    /// the times themselves, and only if the same favorite is still there.
+    private func askForRating() async {
+        guard RatingPrompt.isDue, let shown = loaded, shown.id == selection.id, !departures.isEmpty,
+              favorites.contains(where: { $0.id == shown.id }) else { return }
+        try? await Task.sleep(for: .seconds(2))
+        guard !Task.isCancelled, scenePhase == .active, loaded?.id == shown.id, selection.id == shown.id,
+              sharing == nil, editing == nil, editingTrip == nil, incoming == nil, reordering == nil,
+              !searchingLines, !showingGuide, !citiesOpen else { return }
+        RatingPrompt.asked()
+        Journey.shared.tap("rating.asked")
+        requestReview()
+    }
+
     private func followsLive(_ stop: Selection) -> Bool {
         isFavorite(stop) || browsing[stop.city]?.id == stop.id
     }
@@ -1818,6 +1839,38 @@ struct ContentView: View {
 
 /// Editorial commentary on the wait, shown in small text under predictions in the app
 /// (never on widgets).
+/// When to ask for a rating: on the fifth day the app has been opened with a favorite kept, once per version
+/// (iOS itself shows it at most three times a year, and not at all to those who turned it off). Never in a
+/// screenshot run.
+enum RatingPrompt {
+    static let daysBeforeAsking = 5
+    private static let defaults = UserDefaults.standard
+
+    static var isDue: Bool {
+        #if DEBUG
+        // `-askRating YES`: due now, for trying it out.
+        if defaults.bool(forKey: "askRating") { return true }
+        #endif
+        if defaults.string(forKey: "screen") != nil { return false }
+        return defaults.integer(forKey: "ratingDays") >= daysBeforeAsking
+            && defaults.string(forKey: "ratingAskedVersion") != version
+    }
+
+    /// Today counts as a day of use, once.
+    static func noteDay() {
+        let today = Date.now.formatted(.iso8601.year().month().day())
+        guard defaults.string(forKey: "ratingLastDay") != today else { return }
+        defaults.set(today, forKey: "ratingLastDay")
+        defaults.set(defaults.integer(forKey: "ratingDays") + 1, forKey: "ratingDays")
+    }
+
+    static func asked() {
+        defaults.set(version, forKey: "ratingAskedVersion")
+    }
+
+    private static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "" }
+}
+
 enum Quip {
     static func forWait(until time: Date, from now: Date = .now, line: String) -> String {
         switch Int(time.timeIntervalSince(now) / 60) {
