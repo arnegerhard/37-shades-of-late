@@ -14,7 +14,18 @@ export interface ScheduledLine {
  * way, which leaves a stop bare late at night or between runs. stop_times.txt is read as it's
  * unzipped, a row at a time; only one of each stop, line and direction is kept.
  */
-export async function scheduledLines(zip: ArrayBuffer): Promise<Record<string, ScheduledLine[]>> {
+/** A line's stops one way, in order, as one of its trips calls at them (by stop code). */
+export interface ScheduledPattern extends ScheduledLine {
+  stops: string[];
+}
+
+export interface Schedule {
+  atStop: Record<string, ScheduledLine[]>;
+  /** Each line, way and destination's stops, from the first trip the schedule has of it. */
+  patterns: ScheduledPattern[];
+}
+
+export async function scheduledLines(zip: ArrayBuffer): Promise<Schedule> {
   const [routesText, directionsText] = await Promise.all(["routes.txt", "directions.txt"].map((name) => readZipEntry(zip, name)));
   if (!routesText) throw new Error("GTFS feed without routes");
   const lineOf = new Map(parseCSV(routesText).map((r) => [r.route_id, r.route_short_name || r.route_id]));
@@ -52,14 +63,22 @@ export async function scheduledLines(zip: ArrayBuffer): Promise<Record<string, S
   if (!stopsRead || !tripsRead) throw new Error("GTFS feed without stops or trips");
   const seen = new Set<string>();
   const atStop: Record<string, ScheduledLine[]> = {};
-  let tripColumn = 0, stopColumn = 3;
+  // One trip of each kind, its stops by stop_sequence.
+  const sampleTrip = new Map<number, string>();
+  const sampleStops = new Map<number, [number, string][]>();
+  let tripColumn = 0, stopColumn = 3, sequenceColumn = 4;
   const read = await eachZipRow(zip, "stop_times.txt", (columns) => {
     tripColumn = columns.indexOf("trip_id");
     stopColumn = columns.indexOf("stop_id");
+    sequenceColumn = columns.indexOf("stop_sequence");
   }, (fields) => {
     const kind = tripKind.get(fields[tripColumn]);
     if (kind === undefined) return;
     const stop = fields[stopColumn];
+    if (!sampleTrip.has(kind)) sampleTrip.set(kind, fields[tripColumn]);
+    if (sampleTrip.get(kind) === fields[tripColumn]) {
+      (sampleStops.get(kind) ?? sampleStops.set(kind, []).get(kind)!).push([Number(fields[sequenceColumn]), codeOf.get(stop) ?? stop]);
+    }
     const key = `${stop}|${kind}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -69,5 +88,8 @@ export async function scheduledLines(zip: ArrayBuffer): Promise<Record<string, S
     if (!(atStop[code] ??= []).some((l) => l.line === found.line && l.direction === found.direction)) atStop[code].push(found);
   });
   if (!read) throw new Error("GTFS feed without stop_times");
-  return atStop;
+  const patterns = [...sampleStops.entries()].map(([kind, stops]) => ({
+    ...kinds[kind], stops: stops.sort((a, b) => a[0] - b[0]).map(([, code]) => code),
+  }));
+  return { atStop, patterns };
 }

@@ -161,6 +161,8 @@ struct HomeMap: View {
     /// (`cornerMeters`) of it: their codes, nearest the middle first, and once looked up, the lines
     /// and directions at each. Its size on screen, in points across.
     @State private var circleCodes: [String] = []
+    /// A line at the circle's stops whose stops couldn't be had just now, to ask for again.
+    @State private var circleLinesMissing = false
     @State private var circleStops: [CircleStop] = []
     /// The lines in the circle as the map last came to rest (see `circleLineIDs`), and whether it's moving.
     @State private var drawnCircleLineIDs: Set<String> = []
@@ -732,10 +734,16 @@ struct HomeMap: View {
             // A moment's rest first: a pan drags stops in and out of the circle.
             try? await Task.sleep(for: .seconds(0.25))
             guard !Task.isCancelled else { return }
-            let found = await lookUpCircle(circleCodes)
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.2)) { circleStops = found }
-            resolveFocus()
+            // Again a few times while a line at these stops is still missing its stops (see `lookUpCircle`).
+            for attempt in 0..<4 {
+                let found = await lookUpCircle(circleCodes)
+                guard !Task.isCancelled else { return }
+                withAnimation(.snappy(duration: 0.2)) { circleStops = found }
+                resolveFocus()
+                guard circleLinesMissing, attempt < 3 else { break }
+                try? await Task.sleep(for: .seconds(5 * Double(attempt + 1)))
+                guard !Task.isCancelled else { return }
+            }
         }
         .task(id: alsoLineIDs) {
             // The stops of each added line, in the direction it goes from the picked stop.
@@ -1299,19 +1307,22 @@ struct HomeMap: View {
             .filter { circleDirections[$0] == nil }
             .compactMap { id in lines.first { $0.id == id } }
         let city = city
-        let loaded = await withTaskGroup(of: (String, [Direction]).self) { group in
+        // Only the lines whose stops came: one that didn't (the proxy out of 511 requests for the hour, the
+        // network gone a moment) is asked for again next time, not left off the circle for good.
+        let loaded = await withTaskGroup(of: (String, [Direction]?).self) { group in
             for line in wanted {
                 group.addTask {
                     var loaded = TransitService.cachedDirections(for: line.line, in: city)
-                    if loaded == nil { loaded = try? await TransitService.directions(for: line.line, in: city) }
-                    return (line.id, loaded ?? [])
+                    if loaded?.isEmpty ?? true { loaded = try? await TransitService.directions(for: line.line, in: city) }
+                    return (line.id, loaded)
                 }
             }
             var all: [String: [Direction]] = [:]
-            for await (id, loaded) in group { all[id] = loaded }
+            for await (id, loaded) in group { if let loaded, !loaded.isEmpty { all[id] = loaded } }
             return all
         }
         circleDirections.merge(loaded) { _, new in new }
+        circleLinesMissing = wanted.contains { circleDirections[$0.id] == nil }
         let directions = circleDirections
         // Each way from each stop, by the stop's name: the two sides of a street (or the corners of
         // an intersection) that share one are one place to riders.

@@ -11,7 +11,7 @@ import { handleDC } from "./dc";
 import { handleLA } from "./la";
 import { elevations, handleElevation } from "./elevation";
 import { buildNetwork, searchTrips, type Network } from "./trips";
-import { scheduledLines, type ScheduledLine } from "./schedule";
+import { scheduledLines, type Schedule, type ScheduledLine } from "./schedule";
 import { closestPerLine, hexColor, linePairs, linesAtStop, metersBetween, NEARBY_METERS, parseCSV, readZipEntry, simplify, type NearbyLine, type Polyline } from "./geo";
 
 /**
@@ -308,8 +308,16 @@ export class TransitCache extends DurableObject<Env> {
 
       if (parts[1] === "lines" && parts.length === 3) {
         const line = decodeURIComponent(parts[2]);
-        const { data, fetchedAt } = await this.cached(`line-v2:${line}`, this.staticTTL, () => this.fetchLine(line));
-        return json({ line, directions: data, fetchedAt: iso(fetchedAt) }, 200, 3600);
+        try {
+          const { data, fetchedAt } = await this.cached(`line-v2:${line}`, this.staticTTL, () => this.fetchLine(line));
+          return json({ line, directions: data, fetchedAt: iso(fetchedAt) }, 200, 3600);
+        } catch (error) {
+          // A line not asked for before, with the hour's 511 budget spent: its stops from the timetable instead,
+          // kept by the app a short while only, so it asks again for 511's once there's budget.
+          const fromFeed = error instanceof BudgetExhausted ? await this.lineFromSchedule(line) : [];
+          if (!fromFeed.length) throw error;
+          return json({ line, directions: fromFeed, fetchedAt: iso(Date.now()) }, 200, 600);
+        }
       }
 
       if (parts[1] === "map") {
@@ -520,11 +528,13 @@ export class TransitCache extends DurableObject<Env> {
     return refresh;
   }
 
-  /** Spends one request from the rolling hourly budget, or throws if none is left. */
-  private async spendBudget() {
+  /** Spends one request from the rolling hourly budget, or throws if none is left. `reserve`: the once-a-day
+   *  feed downloads, which may dip into the few requests the budget keeps short of 511's 60 an hour, so the live
+   *  times (which spend most of it) can't keep them from ever happening. */
+  private async spendBudget(reserve = false) {
     const hourAgo = Date.now() - 3600_000;
     const calls = ((await this.ctx.storage.get<number[]>("budget")) ?? []).filter((t) => t > hourAgo);
-    if (calls.length >= (Number(this.env.HOURLY_BUDGET) || 55)) throw new BudgetExhausted();
+    if (calls.length >= (Number(this.env.HOURLY_BUDGET) || 55) + (reserve ? 4 : 0)) throw new BudgetExhausted();
     calls.push(Date.now());
     await this.ctx.storage.put("budget", calls);
   }
@@ -580,6 +590,33 @@ export class TransitCache extends DurableObject<Env> {
         name: names.get(id) ?? id,
         destination: main.DestinationDisplayView?.FontText || main.Name || "",
         stops: mergeSequences(sequences).map((stop) => ({ ...stop, ...locations.get(stop.code) })),
+      };
+    });
+  }
+
+  /** A line's directions from Muni's GTFS feed as last read (see `schedule`), each way's stop orders merged as
+   *  `fetchLine` merges 511's, with where each stop is from its stops.txt: no 511 call beyond the feed's, read once a day. */
+  private async lineFromSchedule(line: string): Promise<Direction[]> {
+    const [{ patterns }, places] = await Promise.all([
+      this.schedule(),
+      this.cached("sf-stops-v2", this.staticTTL, () => this.fetchStopPlaces()).then((e) => e.data).catch(() => ({} as Record<string, StopPlace>)),
+    ]);
+    const ways = new Map<string, typeof patterns>();
+    for (const pattern of patterns) {
+      if (pattern.line === line) ways.set(pattern.direction, [...(ways.get(pattern.direction) ?? []), pattern]);
+    }
+    return [...ways.entries()].map(([id, list]) => {
+      const sequences = list.map((p) => p.stops.map((code) => ({ code, name: places[code]?.[2] ?? code })))
+        .sort((a, b) => b.length - a.length);
+      const main = list.reduce((a, b) => (b.stops.length > a.stops.length ? b : a));
+      return {
+        id,
+        name: id === "IB" ? "Inbound" : id === "OB" ? "Outbound" : id,
+        destination: main.destination,
+        stops: mergeSequences(sequences).map((stop) => {
+          const at = places[stop.code];
+          return at ? { ...stop, lat: at[0], lon: at[1] } : stop;
+        }),
       };
     });
   }
@@ -657,15 +694,19 @@ export class TransitCache extends DurableObject<Env> {
   /** Which lines are scheduled at each Muni stop (see schedule.ts), from its GTFS feed (one 511 call a day).
    *  Nothing, rather than an error, when the feed can't be read: the live times still say a lot. */
   private async scheduled(): Promise<Record<string, ScheduledLine[]>> {
-    return this.cached("sf-scheduled-v2", this.staticTTL, async () => {
-      await this.spendBudget();
+    return (await this.schedule()).atStop;
+  }
+
+  private async schedule(): Promise<Schedule> {
+    return this.cached("sf-scheduled-v3", this.staticTTL, async () => {
+      await this.spendBudget(true);
       const url = `https://api.511.org/transit/datafeeds?api_key=${this.env.API_KEY_511}&operator_id=${AGENCY}`;
       const response = await fetch(url);
       if (!response.ok) throw new UpstreamError(response.status);
       return scheduledLines(await response.arrayBuffer());
     }).then((entry) => entry.data).catch((error) => {
       console.error(`scheduled lines: ${(error as Error)?.message ?? error}`);
-      return {};
+      return { atStop: {}, patterns: [] };
     });
   }
 
