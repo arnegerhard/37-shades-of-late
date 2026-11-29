@@ -358,9 +358,16 @@ function pathTrips(feed: any): Trip[] {
       const stop = `P${station}${way}`;
       for (const message of destination.messages ?? []) {
         const colors = String(message.lineColor ?? "").toUpperCase().split(",").map((c) => `#${c.trim()}`);
-        const line = LINES.find((l) => l.feed === "path" && l.directions.some((d) =>
-          d.id === way && d.stops.some((s) => s.code === stop) && d.stops[d.stops.length - 1]?.code === `P${message.target}${way}`)
-          && (colors.length > 1) === l.id.includes("via") && colors.includes(l.color ?? ""));
+        const target = `P${message.target}${way}`;
+        const colored = (l: Line) => l.feed === "path" && (colors.length > 1) === l.id.includes("via") && colors.includes(l.color ?? "");
+        // The line ending where the train does; else, for a train turning short of the end (a Newark train only as
+        // far as Journal Square, late at night or on a holiday), the line of its color going on to there from here.
+        const line = LINES.find((l) => colored(l) && l.directions.some((d) =>
+          d.id === way && d.stops.some((s) => s.code === stop) && d.stops[d.stops.length - 1]?.code === target))
+          ?? LINES.find((l) => colored(l) && l.directions.some((d) => {
+            const here = d.stops.findIndex((s) => s.code === stop);
+            return d.id === way && here >= 0 && d.stops.findIndex((s) => s.code === target) > here;
+          }));
         const seconds = Number(message.secondsToArrival);
         const updated = Date.parse(message.lastUpdated) || Date.now();
         if (!line || !Number.isFinite(seconds)) continue;
