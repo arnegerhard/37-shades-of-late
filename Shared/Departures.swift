@@ -248,14 +248,21 @@ struct Selection: Codable, Hashable, Identifiable {
     /// What the widgets show: the favorites of the city you're in, in the order you arranged them,
     /// so a widget with room for one shows the top one. Without any there, the stop open in the app
     /// if it's in that city, else the favorites of the city open in the app, else just its open stop.
+    /// Only the cities picked in the app count: one taken out keeps its favorites (for if it's picked again), but
+    /// they don't come back on the widgets, even there.
     static func widgetSelections(near city: City?) -> [Selection] {
-        let favorites = favorites
+        let chosen = City.chosen
+        let favorites = favorites.filter { chosen.contains($0.city) }
         let current = current
+        let city = city.flatMap { chosen.contains($0) ? $0 : nil }
         let here = favorites.filter { $0.city == city }
         if !here.isEmpty { return here }
         if current.city == city { return [current] }
         let open = favorites.filter { $0.city == current.city }
-        return open.isEmpty ? [current] : open
+        if !open.isEmpty { return open }
+        // Somewhere not picked, the open stop in a city not picked either: home's favorites.
+        let home = favorites.filter { $0.city == homeCity }
+        return home.isEmpty ? (favorites.isEmpty ? [current] : favorites) : home
     }
 
     /// Stops looked at but not kept: tried from Find a stop and never added, or taken out of the
@@ -366,6 +373,11 @@ struct WidgetPlace: Codable, Hashable {
     }
 
     static func setDebugFromLaunchArguments() {
+        // `-widgetCity seattle`: the widgets as if this device were there (for app previews).
+        if let city = UserDefaults.standard.string(forKey: "widgetCity").flatMap(City.init(rawValue:)) {
+            AppGroup.defaults.set(try? JSONEncoder().encode(WidgetPlace(city: city, nearestKm: 0)), forKey: debugKey)
+            return
+        }
         guard UserDefaults.standard.bool(forKey: "fakeAway") else {
             AppGroup.defaults.removeObject(forKey: debugKey)
             return
@@ -385,13 +397,15 @@ extension Selection {
         #if DEBUG
         if let home = WidgetPlace.debug?.home { return home }
         #endif
-        if let home = WidgetPlace.saved?.home { return home }
-        let favorites = favorites
+        let chosen = City.chosen
+        // Where the device has mostly been, if that's a city still picked (not one only travelled to, since taken out).
+        if let home = WidgetPlace.saved?.home, chosen.contains(home) { return home }
+        let favorites = favorites.filter { chosen.contains($0.city) }
         let counts = Dictionary(grouping: favorites, by: \.city).mapValues(\.count)
         // Ties go to the city of the higher favorite.
         var home: City?
         for favorite in favorites where home.map({ counts[favorite.city]! > counts[$0]! }) ?? true { home = favorite.city }
-        return home ?? current.city
+        return home ?? (chosen.contains(current.city) ? current.city : chosen.first ?? current.city)
     }
 }
 

@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import WidgetKit
 
 /// Which cities to show in the app, picked on a map of the US: a card per city with its trains drawn
 /// in their colors, tied to where the city is. Tapping a card picks it or leaves it out; picked ones
@@ -329,6 +330,8 @@ struct CityChooser: View {
             Button {
                 Journey.shared.tap("cities.done", "\(chosen.count) of \(City.allCases.count)")
                 City.chosen = Array(chosen)
+                // The widgets show only the cities picked.
+                WidgetCenter.shared.reloadAllTimelines()
                 onDone()
             } label: {
                 Text(chosen.isEmpty ? "Pick at least one" : isWelcome ? "Start suffering" : "Done")

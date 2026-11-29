@@ -1823,6 +1823,8 @@ struct ContentView: View {
     private func setCities(_ chosen: [City]) {
         City.chosen = chosen
         cities = City.chosen
+        // The widgets show only the cities picked.
+        WidgetCenter.shared.reloadAllTimelines()
         if !cities.contains(selection.city), let first = cities.first { switchCity(to: first, from: "cities") }
     }
 
