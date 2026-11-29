@@ -35,6 +35,13 @@ print(f"public/index.html: {len(html) // 1024} KB")
 PY
 # Privacy, support and the shared-stop page (/s) are plain static files.
 cp pages/privacy.html pages/support.html pages/s.html public/
+# The press kit (/press): the page, its pictures and video at full size, small copies for the page, and all of
+# it as one zip.
+cp pages/press.html public/
+rm -rf public/press && mkdir -p public/press/thumbs
+cp images/press/* public/press/
+for f in images/press/*-[123]-*.jpg; do sips -Z 600 "$f" --out "public/press/thumbs/${f:t}" >/dev/null; done
+(cd images/press && zip -q -X ../../public/press/37-shades-of-late-press-kit.zip *)
 # Apple's App Store badge, for the shared-stop page's button (the homepage has it inline).
 cp images/app-store-badge-white.svg public/app-store-badge.svg
 # The homepage's link preview (scripts/preview.mjs draws it).
