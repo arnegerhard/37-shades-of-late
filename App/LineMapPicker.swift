@@ -48,6 +48,8 @@ struct HomeMap: View {
     var editing: Selection? = nil
     /// How far a finger has pulled the full screen map down by its top to close it: the card fades.
     var pulled: CGFloat = 0
+    /// Whether the map is the page in sight (the picker's may be laid out beside the one showing).
+    var onScreen = true
     /// Picking, where the buttons choosing which kinds of lines show go: from the top, under the ?. None, no buttons.
     var kindsTop: CGFloat? = nil
     let onPick: (Selection) -> Void
@@ -119,6 +121,12 @@ struct HomeMap: View {
     @State private var layersDue = 0
     /// Where the map's camera is, to slide it without zooming.
     @State private var camera: MapCamera?
+    /// Whether the picker has started where the phone is (see `startHere`), and where it is, to slide under
+    /// the circle once the map has zoomed in there.
+    @State private var startedHere = false
+    @State private var hereToCircle: CLLocationCoordinate2D?
+    /// Back after hours away (see `AwayFromApp`): the picker starts where the phone is again.
+    @State private var returns = 0
     /// Where each line's name badge may go (worked out once per line map), and the badges shown now.
     @State private var labelSpots: [String: [LabelSpot]] = [:]
     @State private var labels: [LineLabel] = []
@@ -218,7 +226,7 @@ struct HomeMap: View {
 
     init(city: City, open: Selection? = nil, feed: DepartureFeed? = nil, expanded: Bool = false, picking: Bool = false, opened: Bool = false, topInset: CGFloat = 0,
          bottomInset: CGFloat = 0, leadingInset: CGFloat = 0, hiddenBottom: CGFloat = 0, cropped: CGFloat = 0, gesture: MapGesture? = nil, tap: MapTap? = nil, editing: Selection? = nil, pulled: CGFloat = 0,
-         kindsTop: CGFloat? = nil, onPick: @escaping (Selection) -> Void = { _ in }) {
+         kindsTop: CGFloat? = nil, onScreen: Bool = true, onPick: @escaping (Selection) -> Void = { _ in }) {
         self.city = city
         self.open = open
         self.feed = feed
@@ -235,6 +243,7 @@ struct HomeMap: View {
         self.editing = editing
         self.pulled = pulled
         self.kindsTop = kindsTop
+        self.onScreen = onScreen
         self.onPick = onPick
         _hiddenKinds = State(initialValue: LineKind.hidden(in: city))
         _position = State(initialValue: .region(city.region))
@@ -355,6 +364,10 @@ struct HomeMap: View {
     /// The picker's own: the stops around once zoomed in, the selected line's stops, the picked stop's
     /// directions, and the lines added with "Also fine with".
     @MapContentBuilder private var pickingLayer: some MapContent {
+        // Where the phone is, if the user let the app know (see `LocationAccess`).
+        if layers.picking, LocationAccess.shared.allowed {
+            UserAnnotation()
+        }
         if layers.picking {
             ForEach(alsoStops.sorted { $0.key < $1.key }, id: \.key) { lineID, stops in
                 let color = (lines.first { $0.id == lineID }?.mapColor ?? LineBadge.red).legible(on: colorScheme)
@@ -496,6 +509,7 @@ struct HomeMap: View {
                 drawnCircleLineIDs = circleLineIDs
                 visibleRect = $0.rect
                 camera = $0.camera
+                if onScreen, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot) }
                 measure($0.rect, settled: true)
                 cull($0.rect)
                 if let middle = proxy.convert(circleSpot, from: .local) { gather(around: middle) }
@@ -516,11 +530,24 @@ struct HomeMap: View {
                 if !expanded, open != nil, old.height <= 1, size.height > 1 { frameRoute(animated: false) }
             }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
+            // The picker, opening: at the corner the phone is on, when the user allowed the app to know.
+            .task(id: StartHere(picking: picking && editing == nil && open == nil, allowed: LocationAccess.shared.allowed,
+                                placed: camera != nil, returns: returns)) { await startHere() }
+            // Zoomed in to the phone out of sight: under the circle once in sight, where the proxy can tell.
+            .onChange(of: onScreen) {
+                if onScreen, !moving, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot) }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AwayFromApp.backNotification)) { _ in
+                startedHere = false
+                returns += 1
+            }
             .onChange(of: picking) {
                 openedAt = .now
                 tucked = false
                 // Back from the picker to a stop, the one picked there or the one it opened over: its whole route.
                 if !picking, routeToFrame || open != nil { frameRouteSoon() }
+                // Changing a favorite: in to its stop, under the circle, the lines there in its list.
+                if picking, editing != nil, let stop = live.selectedStop?.coordinate { zoomIn(to: stop) }
             }
             .onChange(of: expanded) {
                 // Back to the home screen from full screen: the whole route in its room for it.
@@ -1229,6 +1256,13 @@ struct HomeMap: View {
         if abs(meters - motion.metersPerPoint) > motion.metersPerPoint * 0.02 { motion.metersPerPoint = meters }
     }
 
+    /// Where the circle is once it's out, its list up: where the phone goes, the map zoomed in to it before
+    /// the circle (and its list) have come out.
+    private var circlingSpot: CGPoint {
+        let bottom = max(cropped + 1, shownHeight - (Self.circleListHeight + 64 + Self.closeRoom + Self.logoRoom + bottomInset))
+        return CGPoint(x: mapSize.width / 2, y: (cropped + bottom) / 2)
+    }
+
     /// The middle of the map that the card or the circle's list leaves showing, where the circle goes.
     private var circleSpot: CGPoint {
         CGPoint(x: mapSize.width / 2, y: (cropped + clearBottom) / 2)
@@ -1244,11 +1278,48 @@ struct HomeMap: View {
         if codes != circleCodes { circleCodes = codes }
     }
 
-    /// Slides the map so `coordinate` is under the circle, as far in as it is now.
+    /// What has the picker start where the phone is: picking a new stop, allowed to know where it is, the
+    /// map in place, and how many times the app's been come back to after hours away.
+    private struct StartHere: Equatable {
+        let picking: Bool
+        let allowed: Bool
+        let placed: Bool
+        let returns: Int
+    }
+
+    /// Finds where the phone is and, in this city and nothing picked yet, has the map go there: zoomed in to
+    /// the stops, the phone under the circle. Worked out from the map's size rather than asked of its proxy,
+    /// which isn't to be asked after an await, and answers oddly for a page out of sight.
+    private func startHere() async {
+        guard picking, editing == nil, open == nil, camera != nil, !startedHere, LocationAccess.shared.allowed else { return }
+        guard let here = await LocationAccess.shared.here()?.coordinate, !Task.isCancelled, selectedID == nil,
+              city.region.contains(here), mapSize.width > 0, mapSize.height > 0 else { return }
+        startedHere = true
+        Journey.shared.tap("picker.here")
+        // In to the stops first, the phone in the middle; then, resting there in sight, slid up under the circle
+        // (see `onMapCameraChange` and `onScreen`), which takes the map's proxy.
+        zoomIn(to: here)
+    }
+
+    /// In to the stops around `coordinate`, then (resting there, in sight) slid under the circle.
+    private func zoomIn(to coordinate: CLLocationCoordinate2D) {
+        guard mapSize.width > 0, mapSize.height > 0 else { return }
+        let metersPerPoint = Self.startMetersPerPoint
+        hereToCircle = coordinate
+        withAnimation(.smooth(duration: 0.6)) {
+            position = .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: mapSize.height * metersPerPoint,
+                                                  longitudinalMeters: mapSize.width * metersPerPoint))
+        }
+    }
+
+    /// How far in the picker starts where the phone is: the stops a short walk around in its circle.
+    private static let startMetersPerPoint = 2.2
+
+    /// Slides the map so `coordinate` is under the circle (or `under` another spot), as far in as it is now.
     /// Closer in, if that's what it takes for the stops there to show, and with them the circle.
-    private func center(on coordinate: CLLocationCoordinate2D, proxy: MapProxy) {
+    private func center(on coordinate: CLLocationCoordinate2D, proxy: MapProxy, under: CGPoint? = nil) {
         guard let camera, let visibleRect, let middle = proxy.convert(CGPoint(x: mapSize.width / 2, y: shownHeight / 2), from: .local),
-              let spot = proxy.convert(circleSpot, from: .local)
+              let spot = proxy.convert(under ?? circleSpot, from: .local)
         else { return }
         let zoom = sizeShowingStops(around: coordinate, from: visibleRect.size).width / visibleRect.width
         // The circle is above the map's middle by this much (less, closer in); the camera's center goes
@@ -1429,19 +1500,29 @@ struct HomeMap: View {
                 .accessibilityLabel("Back to the list")
                 wayRow(way)
             }
+            // Changing a favorite, saving it once something's different; else keeping a new one.
+            let unchanged = editing != nil && kept(way).id == editing?.id
             Button { keep(way) } label: {
-                Text("That's my stop").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+                Text(editing == nil ? "That's my stop" : unchanged ? "Change the stop, way or lines" : "Save changes")
+                    .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
             }
             .buttonStyle(.borderedProminent)
             .tint(LineBadge.red)
+            .disabled(unchanged)
         }
+    }
+
+    /// The way with the lines ticked on its card.
+    private func kept(_ way: CircleWay) -> Selection {
+        var picked = selection(of: way)
+        picked.also = companions(of: way).filter { pendingAlso.contains($0.lineID) }
+        return picked
     }
 
     /// The way kept, with the lines ticked on its card.
     private func keep(_ way: CircleWay) {
-        var picked = selection(of: way)
-        picked.also = companions(of: way).filter { pendingAlso.contains($0.lineID) }
-        Journey.shared.tap("picker.choose", picked.also.isEmpty ? "way" : "way with \(picked.also.count) more")
+        let picked = kept(way)
+        Journey.shared.tap("picker.choose", (picked.also.isEmpty ? "way" : "way with \(picked.also.count) more") + (editing == nil ? "" : ", edit"))
         pendingWay = nil
         pendingAlso = []
         focus = nil
@@ -1544,9 +1625,13 @@ struct HomeMap: View {
     private func choose(_ way: CircleWay) {
         Journey.shared.tap("picker.way", editing == nil ? nil : "edit")
         // Other lines there going its way (the K and M with the L at Castro inbound): a card to tick them first.
-        // Changing a favorite keeps its own lines.
-        if editing == nil, !companions(of: way).isEmpty {
-            pendingAlso = []
+        // Changing a favorite at its own stop and way, the lines it already counts come ticked.
+        let others = companions(of: way)
+        if !others.isEmpty {
+            let mine = editing.flatMap { $0.stopCode == way.stop && $0.lineID == way.line.id && $0.directionID == way.direction.id ? $0 : nil }
+            pendingAlso = Set(others.filter { other in
+                mine?.also.contains { $0.lineID == other.lineID && ($0.directionID.isEmpty || $0.directionID == other.directionID) } ?? false
+            }.map(\.lineID))
             withAnimation(.snappy(duration: 0.2)) { pendingWay = way }
             return
         }
@@ -3289,4 +3374,12 @@ struct StopDot: Hashable {
     let longitude: Double
 
     var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
+}
+
+extension MKCoordinateRegion {
+    /// Whether `coordinate` is within the region.
+    func contains(_ coordinate: CLLocationCoordinate2D) -> Bool {
+        abs(coordinate.latitude - center.latitude) <= span.latitudeDelta / 2
+            && abs(coordinate.longitude - center.longitude) <= span.longitudeDelta / 2
+    }
 }

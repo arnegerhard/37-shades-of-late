@@ -1,3 +1,4 @@
+import CoreLocation
 import MapKit
 import StoreKit
 import SwiftUI
@@ -199,7 +200,7 @@ struct ContentView: View {
             }
         }
         .journeyScreen("home")
-        .onAppear { Journey.shared.setCity(selection.city.rawValue) }
+        .onAppear { appeared() }
         // Only the times of a favorite, or of a stop open for now on the top page, are followed live.
         .task(id: followsLive(selection) ? selection : nil) {
             if followsLive(selection) { await feed.follow(selection) }
@@ -218,15 +219,7 @@ struct ContentView: View {
         .task(id: feed.loaded) { await askForRating() }
         // A Lock Screen row's tap (see OpenStopIntent): as the app opens, or once it's open.
         .onReceive(NotificationCenter.default.publisher(for: WidgetTap.notification)) { _ in takeWidgetTap() }
-        .onChange(of: scenePhase) {
-            guard scenePhase == .active else { return }
-            takeWidgetTap()
-            if !favorites.isEmpty { RatingPrompt.noteDay() }
-            // Back after a while: maybe somewhere else now.
-            if hereAsked.map({ Date.now.timeIntervalSince($0) > 20 * 60 }) ?? false { Task { await askWhere() } }
-            // Live Activities can't end themselves once their bus is gone.
-            BusActivities.shared.endFinished()
-        }
+        .onChange(of: scenePhase) { phaseChanged() }
         .onChange(of: selection.city) { if page != selection.city.rawValue { page = selection.city.rawValue } }
         .onOpenURL { url in
             // A widget tap: that line and stop.
@@ -1155,7 +1148,8 @@ struct ContentView: View {
         // The map is the fingers' own here, one finger moving it as on any map: the pages stand still under
         // it (see `onPicker`), the column down the side the way to the others.
         return HomeMap(city: city, expanded: true, picking: true, opened: true, topInset: insets.top + 120, bottomInset: insets.bottom,
-                       kindsTop: citiesOpen ? nil : Self.kindsTop(insets), onPick: picked)
+                       kindsTop: citiesOpen ? nil : Self.kindsTop(insets),
+                       onScreen: page == city.rawValue && reel(in: city).wrappedValue == Self.pickerPage, onPick: picked)
             .id(pickerRounds[city] ?? 0)
             .overlay(alignment: .top) {
                 if first, !welcomeGone.contains(city) {
@@ -1795,6 +1789,38 @@ struct ContentView: View {
         show(tapped)
     }
 
+    private func appeared() {
+        Journey.shared.setCity(selection.city.rawValue)
+        // Started fresh after hours away (iOS lets go of an app left that long): the picker too.
+        if AwayFromApp.wasLong { backToPicker() }
+    }
+
+    /// Into the background, or back.
+    private func phaseChanged() {
+        if scenePhase == .background { AwayFromApp.leave() }
+        guard scenePhase == .active else { return }
+        if AwayFromApp.wasLong { backToPicker() }
+        takeWidgetTap()
+        if !favorites.isEmpty { RatingPrompt.noteDay() }
+        // Back after a while: maybe somewhere else now.
+        if hereAsked.map({ Date.now.timeIntervalSince($0) > 20 * 60 }) ?? false { Task { await askWhere() } }
+        // Live Activities can't end themselves once their bus is gone.
+        BusActivities.shared.endFinished()
+    }
+
+    /// Back after hours away: the trip that stop was for is likely over, so each city opens on its stop
+    /// picker, for wherever the next one starts, rather than on the stop last open. Not while that stop's
+    /// on the Lock Screen (still being waited at), and a widget's tap still opens its stop over this.
+    private func backToPicker() {
+        guard ScreenshotScreen.current == nil, !BusActivities.shared.isWatching(selection) else { return }
+        Journey.shared.tap("app.back", "picker")
+        browsing = [:]
+        for city in shownCities where city != selection.city { reels[city] = Self.pickerPage }
+        go(to: Self.pickerPage, in: selection.city)
+        // The picker, to where the phone is now, if allowed.
+        NotificationCenter.default.post(name: AwayFromApp.backNotification, object: nil)
+    }
+
     private func takeWidgetTap() {
         if let link = WidgetTap.take(), let tapped = Selection(openURL: link) { openFromWidget(tapped, on: link.tappedOn) }
     }
@@ -1838,6 +1864,101 @@ struct ContentView: View {
     }
 }
 
+
+/// Where the phone is, for the stop picker to open there: only if the user lets it (the last page of the
+/// walkthrough offers it), only while the app is open, and never sent anywhere.
+@MainActor @Observable
+final class LocationAccess: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationAccess()
+
+    private(set) var status: CLAuthorizationStatus
+    private(set) var last: CLLocation?
+    private let manager = CLLocationManager()
+    private var asked: [CheckedContinuation<Void, Never>] = []
+    private var waiting: [CheckedContinuation<CLLocation?, Never>] = []
+
+    override init() {
+        status = manager.authorizationStatus
+        super.init()
+        manager.delegate = self
+        // A corner's worth: the picker's circle gathers the stops within a short walk anyway.
+        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+    }
+
+    var allowed: Bool { status == .authorizedWhenInUse || status == .authorizedAlways }
+    var undecided: Bool { status == .notDetermined }
+
+    /// Whether the walkthrough's location page has been seen: it's shown once to those who updated from
+    /// before it was there.
+    static var offered: Bool {
+        get { UserDefaults.standard.bool(forKey: "locationOffered") }
+        set { UserDefaults.standard.set(newValue, forKey: "locationOffered") }
+    }
+
+    /// iOS's question, answered (or not asked, already answered once).
+    func request() async {
+        guard undecided else { return }
+        await withCheckedContinuation { continuation in
+            asked.append(continuation)
+            manager.requestWhenInUseAuthorization()
+        }
+    }
+
+    /// Where the phone is now, or a minute ago; nil if not allowed or not to be had.
+    func here() async -> CLLocation? {
+        guard allowed else { return nil }
+        if let last, last.timestamp.timeIntervalSinceNow > -60 { return last }
+        return await withCheckedContinuation { continuation in
+            waiting.append(continuation)
+            if waiting.count == 1 { manager.requestLocation() }
+        }
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            self.status = status
+            guard status != .notDetermined else { return }
+            asked.forEach { $0.resume() }
+            asked = []
+            if !allowed { finish(nil) }
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let location = locations.last
+        Task { @MainActor in
+            if let location { last = location }
+            finish(location)
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in finish(nil) }
+    }
+
+    private func finish(_ location: CLLocation?) {
+        waiting.forEach { $0.resume(returning: location) }
+        waiting = []
+    }
+}
+
+/// When the app was last left, kept across launches: back after `long`, it opens on the stop picker.
+enum AwayFromApp {
+    static let long: TimeInterval = 2 * 3600
+    /// Posted when the app's back after `long`, for the picker to start where the phone is again.
+    static let backNotification = Notification.Name("AwayFromApp.back")
+    private static let key = "leftAppAt"
+
+    static func leave() { UserDefaults.standard.set(Date.now, forKey: key) }
+
+    /// Whether the app was left at least `long` ago; asking forgets it, so it's said once a return.
+    static var wasLong: Bool {
+        guard let left = UserDefaults.standard.object(forKey: key) as? Date else { return false }
+        UserDefaults.standard.removeObject(forKey: key)
+        return Date.now.timeIntervalSince(left) >= long
+    }
+}
 
 /// Editorial commentary on the wait, shown in small text under predictions in the app
 /// (never on widgets).

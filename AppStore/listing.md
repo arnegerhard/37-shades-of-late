@@ -46,7 +46,7 @@ As published in App Store Connect since Nov 9, all "Data Not Linked to You":
 | Diagnostics → Crash Data | Yes | **No** | No | Analytics |
 
 Coarse location is the server's rough guess from the network address (which city, how far from it),
-not stored; the app asks for no location permission. Product interaction comes with a random install ID
+not stored. From 1.3 the app can also ask for the device's location (optional, the walkthrough's last page), used only on the device to open the stop picker where you are: never sent off the device, so it isn't "collected" and the label doesn't change. Product interaction comes with a random install ID
 the app makes itself (not the IDFA or IDFV), which nothing ties to a person, and which never leaves this
 app, so it isn't tracking and no App Tracking Transparency prompt is needed.
 
@@ -96,7 +96,7 @@ app, so it isn't tracking and no App Tracking Transparency prompt is needed.
 
 > 37 Shades of Late shows when the next buses, trains and ferries leave the stops the user picks, in San Francisco, Seattle, New York, Boston, Chicago, Washington D.C. and Los Angeles: in the app, in Home Screen and Lock Screen widgets, and in a Live Activity. There's no login, account or in-app purchase.
 >
-> To try it: on first launch a short walkthrough explains the Lock Screen widget (Skip is top right), then a map of the cities, with the nearest one picked from a rough guess of the network address (the app asks for no location permission); tap Start suffering. The city's lines open on a map. Tap the map or pinch to zoom in until stops appear, slide the map so a corner sits in the blue circle, and pick a line and direction from the list at the bottom. The stop opens full screen with its route and the vehicles on their way; tap + next to its name to keep it as a favorite.
+> To try it: on first launch a short walkthrough explains the Lock Screen widget (Skip is top right). Its last page offers, optionally, to let the stop picker start at the device's location; Not now works the same, and the location never leaves the device. Then a map of the cities, with the nearest one picked from a rough guess of the network address; tap Start suffering. The city's lines open on a map. Tap the map or pinch to zoom in until stops appear, slide the map so a corner sits in the blue circle, and pick a line and direction from the list at the bottom. The stop opens full screen with its route and the vehicles on their way; tap + next to its name to keep it as a favorite.
 >
 > Favorites line up in the column on the left: tap one to open it, swipe up and down between them, or hold one to reorder it or drop it on the bin. The magnifying glass at the top of the column finds another stop. The round button under the ? switches city; its pencil chooses cities. Tap the pill with the line and minutes to watch the stop on the Dynamic Island and Lock Screen (a Live Activity), and tap it again to stop. The paper plane shares the stop as a web link. The ? explains adding the widgets.
 >
@@ -140,3 +140,14 @@ York). Run it while the 37 is running (not before 6 AM in San Francisco), so the
 App Store Connect's "iPhone with Dynamic Island (medium display)" tab takes the `iphone-6.3` set (1206×2622,
 iPhone 17); "iPad 13\" display" takes the `ipad-13` set (2064×2752, iPad Pro 13-inch). Smaller devices are
 scaled from these.
+
+`AppStore/screenshots/cities/<city>/` holds each city's custom product page: its Lock Screen (the city, a line and
+station named over it), lines map and home map, numbered in upload order, for iPhone and iPad. They come from
+`AppStore/capture.sh <simulator-udid> <prefix> <city>` (shots 5, 2 and 1 of its five).
+
+## App previews
+
+`AppStore/previews/<city>.mp4`: a 30-second app preview per city for its custom product page's iPhone tab (886×1920):
+the app opened empty, the station picked on the map, its Live Activity, the Lock Screen, the stop kept, the Lock
+Screen widget. Recorded with the debug build launched with `-demoCity <city> -widgetCity <city>`, then cut with
+`AppStore/previews/cut.sh` (raw recordings in `previews/raw/`, kept out of git).

@@ -365,28 +365,41 @@ struct CityChooser: View {
     }
 }
 
-/// Before the home screen, the first time: how to add the Lock Screen widget, then which cities to
-/// show. After an update from before there were cities to pick, just the cities.
+/// Before the home screen, the first time: how to add the Lock Screen widget, whether the stop picker may
+/// start where the phone is, then which cities to show. After an update, only what's new since: the
+/// location page, or the cities from before there were cities to pick.
 struct Welcome: View {
     let onDone: () -> Void
-    @State private var pickingCities = WidgetGuide.hasBeenShown
+    @State private var stage: Stage = Welcome.firstStage
+
+    private enum Stage { case guide, location, cities }
+
+    private static var firstStage: Stage {
+        if !WidgetGuide.hasBeenShown { return .guide }
+        if needsLocation { return .location }
+        return .cities
+    }
+
+    /// The location page not seen yet, and nothing answered in Settings meanwhile.
+    private static var needsLocation: Bool { !LocationAccess.offered && LocationAccess.shared.undecided }
 
     static var isNeeded: Bool {
         #if DEBUG
         // Screenshot runs open a specific screen; don't cover it.
         if UserDefaults.standard.string(forKey: "screen") != nil { return false }
         #endif
-        return !WidgetGuide.hasBeenShown || City.picked == nil
+        return !WidgetGuide.hasBeenShown || needsLocation || City.picked == nil
     }
 
     var body: some View {
-        if pickingCities {
+        switch stage {
+        case .cities:
             CityChooser(isWelcome: true, onDone: onDone)
                 .transition(.move(edge: .trailing))
-        } else {
-            WidgetGuide {
+        case .guide, .location:
+            WidgetGuide(onlyLocation: stage == .location) {
                 // Skipped or done, the cities come next, unless they're picked already.
-                if City.picked == nil { withAnimation(.snappy) { pickingCities = true } } else { onDone() }
+                if City.picked == nil { withAnimation(.snappy) { stage = .cities } } else { onDone() }
             }
         }
     }

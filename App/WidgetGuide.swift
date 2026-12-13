@@ -6,6 +6,8 @@ import WidgetKit
 /// doing exactly what the user's will do, with an animated finger on the spot to touch. The ? on the home
 /// screen opens it again.
 struct WidgetGuide: View {
+    /// Just the last page, asking about location: for those who updated from before it was there.
+    var onlyLocation = false
     let onDone: () -> Void
 
     /// `-guideStep 8` (Debug): opens on that step, for screenshots.
@@ -16,7 +18,8 @@ struct WidgetGuide: View {
         return 0
         #endif
     }()
-    private let steps = Step.allCases
+    private var steps: [Step] { onlyLocation ? [.location] : Step.allCases }
+    @State private var location = LocationAccess.shared
     /// Seen before (opened again from the home screen), it closes with a ✕, on any step; the first
     /// time, on the first launch, it's skipped.
     private let seenBefore = WidgetGuide.hasBeenShown
@@ -25,7 +28,9 @@ struct WidgetGuide: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                if seenBefore {
+                if onlyLocation {
+                    EmptyView()
+                } else if seenBefore {
                     Button { Journey.shared.tap("guide.close", "step \(page + 1)"); onDone() } label: {
                         Image(systemName: "xmark")
                             .font(.subheadline.weight(.semibold))
@@ -36,7 +41,11 @@ struct WidgetGuide: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Close")
                 } else {
-                    Button("Skip") { Journey.shared.tap("guide.skip", "step \(page + 1)"); onDone() }
+                    // Past the widget's steps to the last, which asks a question rather than shows how.
+                    Button("Skip") {
+                        Journey.shared.tap("guide.skip", "step \(page + 1)")
+                        if location.undecided { withAnimation(.snappy) { page = steps.count - 1 } } else { onDone() }
+                    }
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .opacity(page == steps.count - 1 ? 0 : 1)
@@ -53,7 +62,7 @@ struct WidgetGuide: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
 
             HStack(spacing: 8) {
-                ForEach(steps.indices, id: \.self) { index in
+                ForEach(steps.count > 1 ? Array(steps.indices) : [], id: \.self) { index in
                     Capsule()
                         .fill(index == page ? LineBadge.red : Color.secondary.opacity(0.35))
                         .frame(width: index == page ? 22 : 8, height: 8)
@@ -63,7 +72,14 @@ struct WidgetGuide: View {
             .padding(.bottom, 20)
 
             Button {
-                if page < steps.count - 1 {
+                if steps[page] == .location, location.undecided {
+                    Journey.shared.tap("guide.location", "ask")
+                    Task {
+                        await location.request()
+                        Journey.shared.tap("guide.location", location.allowed ? "allowed" : "declined")
+                        onDone()
+                    }
+                } else if page < steps.count - 1 {
                     Journey.shared.tap("guide.next", "step \(page + 1)")
                     withAnimation(.snappy) { page += 1 }
                 } else {
@@ -71,7 +87,7 @@ struct WidgetGuide: View {
                     onDone()
                 }
             } label: {
-                Text(steps[page].button)
+                Text(steps[page] == .location && location.undecided ? "Use my location" : steps[page].button)
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -79,8 +95,29 @@ struct WidgetGuide: View {
             .buttonStyle(.borderedProminent)
             .tint(LineBadge.red)
             .padding(.horizontal, 24)
-            .padding(.bottom, 16)
+            .padding(.bottom, steps[page] == .location ? 4 : 16)
+
+            // The location page's other answer: still optional, now or later.
+            if steps[page] == .location {
+                Group {
+                    if location.undecided {
+                        Button("Not now") { Journey.shared.tap("guide.location", "not now"); onDone() }
+                    } else if !location.allowed {
+                        Button("Turn it on in Settings") {
+                            Journey.shared.tap("guide.location", "settings")
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }
+                    } else {
+                        Text("It's on. Turn it off anytime in Settings.").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .frame(height: 36)
+                .padding(.bottom, 8)
+            }
         }
+        // Seen once, it isn't brought up again after an update; the ? still has it.
+        .onChange(of: page, initial: true) { if steps[page] == .location { LocationAccess.offered = true } }
         .background(Color(.systemBackground))
         .preferredColorScheme(.dark)
         .journeyScreen("guide")
@@ -92,13 +129,14 @@ struct WidgetGuide: View {
 // MARK: - Steps
 
 private enum Step: CaseIterable {
-    case intro, hold, customize, lockScreen, area, pick, done, pill, island
+    case intro, hold, customize, lockScreen, area, pick, done, pill, island, location
 
     /// The steps of adding the widget, numbered; the Live Activity's have their own heading.
     var kicker: (text: String, number: Bool)? {
         switch self {
         case .intro, .done: nil
         case .pill, .island: ("LIVE ON THE ISLAND", false)
+        case .location: ("OPTIONAL", false)
         default: ("STEP", true)
         }
     }
@@ -114,6 +152,7 @@ private enum Step: CaseIterable {
         case .done: "Tap Done. That's it."
         case .pill: "Waiting for one bus? Tap its pill"
         case .island: "Now it waits with you"
+        case .location: "Start at the corner you're on"
         }
     }
 
@@ -127,6 +166,7 @@ private enum Step: CaseIterable {
         case .pick: "Scroll or search, then tap the wide widget: all your favorites, with the minutes until each one shows."
         case .done: "Top right. Your Lock Screen now does the waiting for you, in the order of your favorites."
         case .pill: "On any of your stops, tap the black pill at the bottom with the line, the stop and the countdown. It's a Live Activity, so it has to be the one you're actually waiting for."
+        case .location: "Let the stop picker open where you are, with the stops around you already in its circle. It's optional: without it, slide the map to your corner yourself. Your location stays on your iPhone, and is only used while the app is open."
         case .island: "The countdown moves up to the Dynamic Island and onto your Lock Screen, live, until your bus has come and gone (an hour at most). Tap the pill again to let it go sooner."
         }
     }
@@ -134,7 +174,8 @@ private enum Step: CaseIterable {
     var button: String {
         switch self {
         case .intro: "Show me how"
-        case .island: "Start waiting"
+        case .island: "Next"
+        case .location: "Start waiting"
         default: "Next"
         }
     }
@@ -217,6 +258,54 @@ private struct MockPhone: View {
         case .pick: gallery
         case .pill: stopPage
         case .island: liveActivity
+        case .location: nearby
+        }
+    }
+
+    /// The stop picker opened where the phone is: a few lines on a dark map, the blue dot of where you are, and
+    /// the picker's circle around it gathering the stops there.
+    private var nearby: some View {
+        ZStack {
+            Color(red: 0.11, green: 0.12, blue: 0.16)
+            Canvas { context, size in
+                let w = size.width, h = size.height
+                func road(_ points: [CGPoint], _ color: Color, _ width: CGFloat) {
+                    var path = Path()
+                    path.addLines(points.map { CGPoint(x: $0.x * w, y: $0.y * h) })
+                    context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                }
+                for x in stride(from: 0.1, through: 0.9, by: 0.2) { road([CGPoint(x: x, y: 0), CGPoint(x: x, y: 1)], .white.opacity(0.06), 6) }
+                for y in stride(from: 0.08, through: 0.95, by: 0.12) { road([CGPoint(x: 0, y: y), CGPoint(x: 1, y: y)], .white.opacity(0.06), 6) }
+                road([CGPoint(x: -0.1, y: 0.75), CGPoint(x: 0.5, y: 0.44), CGPoint(x: 1.1, y: 0.12)], Color(red: 0.2, green: 0.8, blue: 0.5), 4)
+                road([CGPoint(x: 0.5, y: 0), CGPoint(x: 0.5, y: 0.44), CGPoint(x: 0.5, y: 1)], Color(red: 0.0, green: 0.45, blue: 0.85), 4)
+                road([CGPoint(x: 0, y: 0.32), CGPoint(x: 0.7, y: 0.32), CGPoint(x: 0.7, y: 1)], Color(red: 0.85, green: 0.2, blue: 0.3), 4)
+            }
+            Circle().fill(.blue.opacity(0.12)).stroke(.blue, lineWidth: 2)
+                .frame(width: 110, height: 110)
+                .offset(y: -18)
+            Circle().fill(.blue).stroke(.white, lineWidth: 3)
+                .frame(width: 18, height: 18)
+                .shadow(color: .blue.opacity(0.8), radius: 6)
+                .offset(y: -18)
+            VStack {
+                Spacer()
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Where are you going?").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                    ForEach([("K", "To Balboa Park", "3 · 14"), ("22", "To Bay Street", "6 · 18")], id: \.0) { line, to, minutes in
+                        HStack(spacing: 6) {
+                            Text(line).font(.system(size: 9, weight: .heavy, design: .rounded)).foregroundStyle(.white)
+                                .frame(width: 20, height: 16).background(Color(red: 0.0, green: 0.45, blue: 0.85), in: RoundedRectangle(cornerRadius: 3))
+                            Text(to).font(.system(size: 10, weight: .semibold))
+                            Spacer()
+                            Text(minutes).font(.system(size: 10, weight: .semibold)).foregroundStyle(.green)
+                        }
+                    }
+                }
+                .padding(10)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                .padding(10)
+            }
+            .foregroundStyle(.white)
         }
     }
 
