@@ -175,7 +175,7 @@ function withMap(card: Card, map: CardMap): string {
   <g clip-path="url(#map)">
     <image x="${mapLeft}" y="0" width="${MAP_WIDTH}" height="${HEIGHT}" xlink:href="data:image/png;base64,${base64(map.png)}"/>
     ${route}
-    <circle cx="${mapLeft + map.stop.x}" cy="${map.stop.y}" r="15" fill="#0a84ff" stroke="#fff" stroke-width="4"/>
+    ${stopMarker(mapLeft + map.stop.x, map.stop.y)}
     ${buses}
   </g>
   ${badge.svg}
@@ -242,4 +242,20 @@ function base64(bytes: Uint8Array): string {
 
 function escape(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/**
+ * The stop as the app marks it on its map: a blue balloon, its point on the stop, with a person waving the bus
+ * down in it (the app's figure.wave, drawn here; the shared-stop page draws the same one).
+ */
+function stopMarker(x: number, y: number): string {
+  const r = 26, top = y - 74;
+  return `<g transform="translate(${x.toFixed(1)},${top.toFixed(1)})">
+      <path d="M0 74 C-6 62 -${r} 50 -${r} 30 A${r} ${r} 0 1 1 ${r} 30 C${r} 50 6 62 0 74 Z" fill="#0a84ff" stroke="#fff" stroke-width="3"/>
+      <g transform="translate(-21.2,13.7) scale(1.45)" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="4.2" r="2.3" fill="#fff" stroke="none"/>
+        <path d="M10 8.2v7.3M10 15.5l-3 6M10 15.5l3 6M10 9.6l-3.6 3.8M10 9.6l4.2-1.6 1.6-4.6"/>
+        <path d="M18.6 2.6c1 .8 1.6 2 1.6 3.3M20.4 1c1.5 1.2 2.4 3 2.4 4.9" stroke-width="1.6"/>
+      </g>
+    </g>`;
 }

@@ -53,7 +53,6 @@
   .bus { width: 46px; height: 46px; border-radius: 50%; background: #1c1c1e; border: 3px solid var(--line-color, var(--red)); box-sizing: border-box;
          display: grid; place-items: center; color: #fff; font: 900 16px/1 var(--round); }
   .bus.live { color: var(--green); }
-  .here { width: 22px; height: 22px; border-radius: 50%; background: #0a84ff; border: 3px solid #fff; box-sizing: border-box; }
 </style>
 </head>
 <body>
@@ -190,6 +189,12 @@
   // next buses with their minutes, moved at every refresh. It starts on the stop, and the first time
   // there are buses, shows them and the stop; after that it stays where the reader puts it.
   let map, busMarks = [], framed = false;
+  // A person waving, white, for the stop's balloon (a 24-point square; site/src/card.ts draws the same).
+  const WAVE = "data:image/svg+xml," + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="2.6 -0.8 24 24" width="48" height="48" fill="none" stroke="#fff" ' +
+    'stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="4.2" r="2.3" fill="#fff" stroke="none"/>' +
+    '<path d="M10 8.2v7.3M10 15.5l-3 6M10 15.5l3 6M10 9.6l-3.6 3.8M10 9.6l4.2-1.6 1.6-4.6"/>' +
+    '<path d="M18.6 2.6c1 .8 1.6 2 1.6 3.3M20.4 1c1.5 1.2 2.4 3 2.4 4.9" stroke-width="1.6"/></svg>');
   window.initMap = async () => {
     mapkit.init({ authorizationCallback: (done) => fetch("/mapkit-token").then((r) => r.text()).then(done) });
     mapkit.addEventListener("error", () => { $("map").hidden = true; });
@@ -209,11 +214,13 @@
     for (const shapes of routes) for (const shape of shapes) {
       map.addOverlay(new mapkit.PolylineOverlay(shape.map(([lat, lon]) => new mapkit.Coordinate(lat, lon)), { style }));
     }
-    map.addAnnotation(new mapkit.Annotation(new mapkit.Coordinate(stopAt.lat, stopAt.lon), () => {
-      const dot = document.createElement("div");
-      dot.className = "here";
-      return dot;
-    }, { title: stopAt.name, anchorOffset: new DOMPoint(0, 0) }));
+    // The stop as the app marks it: a blue balloon with someone waving the bus down (the app's figure.wave;
+    // drawn here, since Apple's symbols are only for its own platforms). No title, as in the app: the
+    // heading above names the stop.
+    map.addAnnotation(new mapkit.MarkerAnnotation(new mapkit.Coordinate(stopAt.lat, stopAt.lon), {
+      color: "#0a84ff", glyphColor: "#fff", glyphImage: { 1: WAVE, 2: WAVE, 3: WAVE },
+      titleVisibility: mapkit.FeatureVisibility.Hidden, title: stopAt.name,
+    }));
     showBuses();
   };
 
