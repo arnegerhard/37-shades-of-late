@@ -1812,9 +1812,11 @@ struct ContentView: View {
     /// picker, for wherever the next one starts, rather than on the stop last open. Not while that stop's
     /// on the Lock Screen (still being waited at), and a widget's tap still opens its stop over this.
     private func backToPicker() {
-        guard ScreenshotScreen.current == nil, !BusActivities.shared.isWatching(selection) else { return }
+        guard UserDefaults.standard.string(forKey: "screen") == nil, !BusActivities.shared.isWatching(selection) else { return }
         Journey.shared.tap("app.back", "picker")
         browsing = [:]
+        // Every kind of line shown again, in the cities whose pickers aren't up to hear it too (see `HomeMap`).
+        for city in City.allCases { LineKind.save([], in: city) }
         for city in shownCities where city != selection.city { reels[city] = Self.pickerPage }
         go(to: Self.pickerPage, in: selection.city)
         // The picker, to where the phone is now, if allowed.

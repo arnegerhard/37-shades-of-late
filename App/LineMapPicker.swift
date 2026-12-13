@@ -538,6 +538,8 @@ struct HomeMap: View {
                 if onScreen, !moving, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot) }
             }
             .onReceive(NotificationCenter.default.publisher(for: AwayFromApp.backNotification)) { _ in
+                // Every kind of line back on the map: the buses left off for the last trip may be the next one's.
+                if !hiddenKinds.isEmpty { hiddenKinds = [] }
                 startedHere = false
                 returns += 1
             }
