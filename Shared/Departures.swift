@@ -986,29 +986,37 @@ private enum LineData {
 
     /// Downloads `url` at most once a day per `name`; returns the new value only if it decodes and
     /// differs from what's on the device, and saves it for next time. Errors (offline) return nil.
+    /// One the proxy couldn't complete is better than none, but only than none: it's asked for again next time.
     static func refresh<T: Decodable>(_ name: String, from url: URL, as type: T.Type) async -> T? {
         let checkedKey = "lineDataChecked.\(name)"
         if let checked = UserDefaults.standard.object(forKey: checkedKey) as? Date, Date.now.timeIntervalSince(checked) < 86_400 {
             return nil
         }
         guard let data = try? await TransitService.fetch(url, client: .app),
-              let value = try? TransitService.decoder.decode(T.self, from: data),
-              // The proxy may still be assembling Seattle's map; never replace a full copy with part of one.
-              (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["complete"] as? Bool != false
+              let value = try? TransitService.decoder.decode(T.self, from: data)
         else { return nil }
-        UserDefaults.standard.set(Date.now, forKey: checkedKey)
         let current = (try? Data(contentsOf: file(name)))
             ?? Bundle.main.url(forResource: name, withExtension: "json").flatMap { try? Data(contentsOf: $0) }
+        if isPartial(data) {
+            // The proxy may still be assembling Seattle's map; never replace a full copy with part of one.
+            guard current.map(isPartial) ?? true else { return nil }
+        } else {
+            UserDefaults.standard.set(Date.now, forKey: checkedKey)
+        }
         guard strippingTimestamps(current) != strippingTimestamps(data) else { return nil }
         save(data, as: name)
         return value
+    }
+
+    /// Whether the proxy said there's more to this than it had.
+    private static func isPartial(_ data: Data) -> Bool {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["complete"] as? Bool == false
     }
 
     /// The proxy stamps each response with when it was built; ignore that when comparing.
     private static func strippingTimestamps(_ data: Data?) -> Data? {
         guard let data, var json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return data }
         json["fetchedAt"] = nil
-        json["complete"] = nil
         return try? JSONSerialization.data(withJSONObject: json, options: .sortedKeys)
     }
 }

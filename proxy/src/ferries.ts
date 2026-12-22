@@ -185,7 +185,13 @@ interface Network {
   calendars: Map<string, Calendar>;
   /** Whether every operator's GTFS came in: without one, its boats are missing until the next try. */
   whole: boolean;
+  /** Whether those missing were all turned down (see `Refused`), not just out of reach for now. */
+  refused: boolean;
 }
+
+/** An operator's server saying no (403, 404…), as NY Waterway's has since December 2026: that can last, unlike a
+ *  hiccup (a timeout, a 500, too many requests). */
+class Refused extends Error {}
 
 // MARK: - Requests
 
@@ -265,8 +271,11 @@ export async function ferryStops(city: FerryCity) {
 }
 
 /** Whether all the city's ferries are in: a list or map without some isn't to be kept by the app. */
+/** Whether the ferries are all there, as far as they can be: the app keeps no list that isn't complete, so an operator
+ *  turning us down mustn't leave a new rider without the whole city's stops. Its feed is still tried every few minutes. */
 export async function ferriesWhole(city: FerryCity) {
-  return (await loadNetwork(city).catch(() => undefined))?.whole ?? false;
+  const network = await loadNetwork(city).catch(() => undefined);
+  return network ? network.whole || network.refused : false;
 }
 
 export async function ferryLineIds(city: FerryCity) {
@@ -368,13 +377,17 @@ async function buildNetwork(city: FerryCity): Promise<Network> {
     trips: built.flatMap((b) => b.trips),
     calendars: new Map(built.map((b) => [b.key, b.calendar])),
     whole: built.length === operators.length,
+    refused: settled.every((r) => r.status === "fulfilled" || r.reason instanceof Refused),
   };
 }
 
 async function readOperator(operator: Operator) {
   // nyc.gov turns away requests without a browser-like user agent.
   const response = await fetch(operator.gtfs, { headers: { "User-Agent": "Mozilla/5.0 (37 Shades of Late; https://37shadesoflate.com)" } });
-  if (!response.ok) throw new Error(`${operator.key} GTFS: ${response.status}`);
+  if (!response.ok) {
+    const { status } = response;
+    throw new (status >= 400 && status < 500 && status !== 408 && status !== 429 ? Refused : Error)(`${operator.key} GTFS: ${status}`);
+  }
   const zip = await response.arrayBuffer();
   const read = async (name: string) => parseCSV((await readZipEntry(zip, name)) ?? "");
   const [routes, stopRows, tripRows, stopTimes, shapeRows, calendarRows, calendarDates] = await Promise.all(
