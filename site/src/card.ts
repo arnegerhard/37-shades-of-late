@@ -33,6 +33,8 @@ export interface Card {
   /** Minutes until the next few, the first one big; empty when none is coming. */
   minutes: number[];
   live: boolean;
+  /** Which of `minutes` are express trains (New York's diamond 6, 7 and F). */
+  express?: boolean[];
   /** Which line each of `minutes` is, for combined lines. */
   lines?: string[];
   quip: string;
@@ -59,6 +61,18 @@ export interface BadgePart {
   dark?: boolean;
   /** Round, or a rectangle; as the card's (`Card.round`) when not set. */
   round?: boolean;
+  /** Los Angeles' busways, the G and J: a square rather than a circle. */
+  square?: boolean;
+}
+
+/** A badge's background: a rectangle, a circle (or pill), a square, or for an express train a diamond, its points
+ *  a little past where the circle's edge would be, as on the signs. */
+function plate(x: number, y: number, width: number, height: number, shape: { round?: boolean; square?: boolean; diamond?: boolean }, fill: string): string {
+  if (shape.diamond) {
+    const cx = x + width / 2, cy = y + height / 2, r = height * 0.62;
+    return `<polygon points="${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}" fill="${fill}"/>`;
+  }
+  return `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${shape.round && !shape.square ? height / 2 : height * 0.16}" fill="${fill}"/>`;
 }
 
 /** The card's badges side by side from `x`, `height` tall with letters `size` big, in at most
@@ -73,7 +87,9 @@ function badges(card: Card, x: number, y: number, height: number, size: number, 
     const round = part.round ?? card.round;
     const label = fit(part.label, size, left - height * 0.45, true);
     const width = Math.min(left, Math.max(round ? height : 0, Math.round(textWidth(label, size, true) + height * (round ? 0.37 : 0.47))));
-    const drawn = `<rect x="${at}" y="${y}" width="${width}" height="${height}" rx="${round ? height / 2 : height * 0.16}" fill="${part.color ?? red}"/>
+    // A single line's badge says when the next one is an express.
+    const diamond = Boolean(round && parts.length === 1 && card.express?.[0]);
+    const drawn = `${plate(at, y, width, height, { round, square: part.square, diamond }, part.color ?? red)}
   <text x="${at + width / 2}" y="${y + height * 0.75}" font-size="${size}" font-weight="900" fill="${part.dark ? "#000" : "#fff"}" text-anchor="middle">${escape(label)}</text>`;
     at += width + gap;
     return drawn;
@@ -106,16 +122,19 @@ const background = `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><s
 /** `thenLine`, with each line drawn as its badge, as the app does: "the [A], then [C] 9 · [E] 12
  * min". Text and badges in a row from `x`, cut off (with an ellipsis) at `room`. */
 function thenRow(card: Card, x: number, y: number, size: number, room: number): string {
-  if (!card.lines) {
+  if (!card.lines && !card.express?.slice(1, 3).some(Boolean)) {
     const text = thenLine(card);
     return text ? `<text x="${x}" y="${y}" font-size="${size}" font-weight="600" fill="${muted}">${escape(fit(text, size, room, false))}</text>` : "";
   }
   const [first, ...later] = card.minutes;
-  const pieces: (string | { line: string })[] = [];
-  if (first !== undefined) pieces.push("the ", { line: card.lines[0] });
+  // A single line's waits have a badge only for the express ones.
+  const single = !card.lines;
+  const pieces: (string | { line: string; express?: boolean })[] = [];
+  if (first !== undefined && card.lines) pieces.push("the ", { line: card.lines[0], express: card.express?.[0] });
   if (later.length) {
-    pieces.push(first !== undefined ? ", then " : "then ");
-    later.slice(0, 2).forEach((m, i) => pieces.push(...(i ? [" · "] : []), { line: card.lines![i + 1] }, ` ${m}`));
+    pieces.push(first !== undefined && !single ? ", then " : "then ");
+    later.slice(0, 2).forEach((m, i) => pieces.push(...(i ? [" · "] : []),
+      ...(single && !card.express?.[i + 1] ? [] : [{ line: card.lines?.[i + 1] ?? card.badge, express: card.express?.[i + 1] }, " "]), String(m)));
     pieces.push(" min");
   }
   let at = x;
@@ -127,11 +146,11 @@ function thenRow(card: Card, x: number, y: number, size: number, room: number): 
       out.push(`<text x="${at}" y="${y}" font-size="${size}" font-weight="600" fill="${muted}" xml:space="preserve">${escape(piece)}</text>`);
       at += textWidth(piece, size, false);
     } else {
-      const badge = card.lineBadges?.[piece.line] ?? { label: piece.line, round: false };
+      const badge = card.lineBadges?.[piece.line] ?? (single ? card.parts?.[0] : undefined) ?? { label: piece.line, round: false };
       const label = badge.label, small = Math.round(size * 0.72);
       const width = Math.max(badge.round ? height : 0, Math.round(textWidth(label, small, true) + height * (badge.round ? 0.4 : 0.5)));
       const top = y - size * 0.82;
-      out.push(`<rect x="${at}" y="${top}" width="${width}" height="${height}" rx="${badge.round ? height / 2 : height * 0.16}" fill="${badge.color ?? red}"/>`,
+      out.push(plate(at, top, width, height, { round: badge.round, square: badge.square, diamond: piece.express }, badge.color ?? red),
         `<text x="${at + width / 2}" y="${top + height * 0.73}" font-size="${small}" font-weight="900" fill="${badge.dark ? "#000" : "#fff"}" text-anchor="middle">${escape(label)}</text>`);
       at += width;
     }

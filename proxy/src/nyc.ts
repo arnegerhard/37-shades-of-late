@@ -70,6 +70,8 @@ const ROUTES = new Map<string, Line>([
   ["7X", LINES.find((l) => l.routeId === "7")!],
   ["FX", LINES.find((l) => l.routeId === "F")!],
 ]);
+/** Those runs: signed with a diamond, not the line's circle, as they skip some of its stops. */
+const EXPRESS = new Set(["6X", "7X", "FX"]);
 /** Every platform (directional stop id, "G29S") and the station it's part of ("G29"). */
 const STOPS = new Map<string, Stop>(LINES.flatMap((l) => l.directions.flatMap((d) => d.stops.map((s) => [s.code, s] as const))));
 
@@ -194,7 +196,7 @@ async function handleRail(parts: string[], url: URL) {
     if (!wanted.length) return { body: { error: "unknown line" }, status: 404 };
     const feeds = await Promise.all([...new Set(wanted.map((w) => w.line.feed))].map(loadFeed));
     const now = Date.now();
-    const departures: { line: string; time: string; live: boolean; destination: string; vehicle?: { lat: number; lon: number; bearing?: number } }[] = feeds
+    const departures: { line: string; time: string; live: boolean; destination: string; express?: boolean; vehicle?: { lat: number; lon: number; bearing?: number } }[] = feeds
       .flatMap((feed) => feed.trips.flatMap((trip) => {
         const line = ROUTES.get(trip.routeId);
         return trip.stops.flatMap((s) => {
@@ -206,6 +208,8 @@ async function handleRail(parts: string[], url: URL) {
             time: iso(s.time * 1000),
             live: trip.live ?? Boolean(trip.vehicle),
             destination: trip.destination ?? STOPS.get(last ?? "")?.name ?? "",
+            // The diamond 6, 7 and F, for its badge; left out for the rest.
+            express: EXPRESS.has(trip.routeId) ? true : undefined,
             vehicle: trip.vehicle && position(match.line, trip.vehicle),
           }];
         });

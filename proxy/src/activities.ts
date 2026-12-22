@@ -59,6 +59,7 @@ interface State {
   ends: number;
   updatedAt?: number;
   stopsAway?: number;
+  nextIsExpress?: boolean;
 }
 
 /** Hands an activity request to its token's Durable Object; nothing else about it touches the rest of the proxy. */
@@ -157,6 +158,8 @@ export class LiveActivities extends DurableObject<ActivityEnv> {
 interface Departure {
   time: string;
   live: boolean;
+  /** New York's diamond trains (see nyc.ts). */
+  express?: boolean;
   vehicle?: { lat: number; lon: number };
 }
 
@@ -203,6 +206,7 @@ function stateFor(lookup: Lookup | undefined, watch: Watch): State | undefined {
     ends: Math.min(watch.startedAt + LONGEST_SECONDS, after ?? nextTime + 60),
     updatedAt: lookup?.fetchedAt,
     stopsAway: next.vehicle && lookup?.route ? stopsAway(next.vehicle, stop, lookup.route) : undefined,
+    nextIsExpress: next.express,
   };
 }
 
@@ -220,7 +224,7 @@ function stopsAway(vehicle: { lat: number; lon: number }, stop: string, route: {
 /** Worth a push: a departure moved by half a minute or more, turned live, or the bus passed a stop. */
 function moved(a: State, b: State): boolean {
   const apart = (x?: number, y?: number) => (x === undefined) !== (y === undefined) || Math.abs((x ?? 0) - (y ?? 0)) >= 30;
-  return apart(a.next, b.next) || apart(a.after, b.after) || a.nextIsLive !== b.nextIsLive || a.stopsAway !== b.stopsAway;
+  return apart(a.next, b.next) || apart(a.after, b.after) || a.nextIsLive !== b.nextIsLive || a.stopsAway !== b.stopsAway || a.nextIsExpress !== b.nextIsExpress;
 }
 
 function reply(body: unknown, status = 200): Response {

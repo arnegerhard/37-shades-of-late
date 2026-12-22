@@ -472,12 +472,15 @@ struct Departure: Hashable, Codable {
     var vehicle: Vehicle? = nil
     /// Which line this is, for choices that combine several lines.
     var line: String? = nil
+    /// New York's diamond 6, 7 and F: running express, past some of the line's stops. Nil when not.
+    var express: Bool? = nil
 }
 
 extension Departure {
     /// Minutes until the next `count` departures, like "4 · 16 · 31 min" or "now · 9 min".
     /// With `lines`, each wait gets its line in front: "L 2 · K 5 · M 6 min".
-    /// `name` says each line as the text wants it (the Lock Screen's "Y" for BART's Yellow).
+    /// `name` says each line as the text wants it (the Lock Screen's "Y" for BART's Yellow). An express train's
+    /// comes with a diamond in front: "⬥4 · 9 min", "⬥6 4 · 5 9 min".
     static func waits(_ departures: [Departure], from date: Date, count: Int, unit: Bool = true, lines: Bool = false,
                       name: (String) -> String = { $0 }) -> String? {
         let next = departures.filter { $0.time > date.addingTimeInterval(-30) }.prefix(count)
@@ -485,7 +488,8 @@ extension Departure {
         let minutes = next.map { max(0, Int($0.time.timeIntervalSince(date) / 60)) }
         let parts = zip(next, minutes).map { departure, minutes in
             let wait = minutes == 0 ? "now" : "\(minutes)"
-            return lines ? "\(departure.line.map(name) ?? "") \(wait)".trimmingCharacters(in: .whitespaces) : wait
+            return (departure.express == true ? "⬥" : "")
+                + (lines ? "\(departure.line.map(name) ?? "") \(wait)".trimmingCharacters(in: .whitespaces) : wait)
         }
         return parts.joined(separator: " · ") + (unit && minutes.last != 0 ? " min" : "")
     }
@@ -696,6 +700,7 @@ enum TransitService {
                 let live: Bool
                 let vehicle: Vehicle?
                 let line: String?
+                let express: Bool?
             }
             let departures: [Item]
             let fetchedAt: Date
@@ -704,7 +709,7 @@ enum TransitService {
         var components = URLComponents(url: url(selection.city, "departures"), resolvingAgainstBaseURL: false)!
         components.queryItems = departuresQuery(for: selection).map { URLQueryItem(name: $0.key, value: $0.value) }
         let response: Response = try await get(components.url!, client: client)
-        let departures = response.departures.map { Departure(time: $0.time, isLive: $0.live, vehicle: $0.vehicle, line: $0.line) }
+        let departures = response.departures.map { Departure(time: $0.time, isLive: $0.live, vehicle: $0.vehicle, line: $0.line, express: $0.express) }
         saveLastKnown(departures, for: selection)
         return (departures, Refresh(fetchedAt: response.fetchedAt, nextRefreshAt: response.nextRefreshAt))
     }
@@ -719,7 +724,7 @@ enum TransitService {
 
     private static func saveLastKnown(_ departures: [Departure], for selection: Selection) {
         // Bus positions are only for the map, and stale ones are useless; leave them out.
-        let trimmed = departures.prefix(10).map { Departure(time: $0.time, isLive: $0.isLive, line: $0.line) }
+        let trimmed = departures.prefix(10).map { Departure(time: $0.time, isLive: $0.isLive, line: $0.line, express: $0.express) }
         AppGroup.defaults.set(try? JSONEncoder().encode(trimmed), forKey: lastKnownKey(selection))
     }
 

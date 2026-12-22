@@ -137,7 +137,7 @@ struct HomeMap: View {
             guard let line = lines.first(where: { $0.id == label.lineID }) else { return nil }
             return LineBadgesLayer.Badge(id: label.id, coordinate: label.coordinate, leaving: leavingLabels[label.id] != nil,
                                          text: LineBadge.short(line.id, in: city), color: line.mapColor.legible(on: colorScheme),
-                                         textColor: line.badgeTextColor, round: LineBadge.isRound([line.id], in: city), spoken: line.id)
+                                         textColor: line.badgeTextColor, shape: LineBadge.shape(of: line.id, in: city), spoken: line.id)
         }
     }
     /// Badges just taken off, kept on the map while they fade out, until the given time.
@@ -819,7 +819,7 @@ struct HomeMap: View {
             if let selected {
                 LineBadge(line: LineBadge.short(selected.id, in: city), font: .system(.subheadline, design: .rounded).weight(.heavy),
                           color: selected.mapColor, textColor: selected.badgeTextColor,
-                          round: LineBadge.isRound([selected.id], in: city), spoken: selected.id)
+                          shape: LineBadge.shape(of: selected.id, in: city), spoken: selected.id)
             }
             Text(tuckedTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
             Spacer(minLength: 0)
@@ -861,7 +861,7 @@ struct HomeMap: View {
                                 Button { Journey.shared.tap("picker.line.switch"); select(line, among: candidates) } label: {
                                     LineBadge(line: LineBadge.short(line.id, in: city), font: .system(.subheadline, design: .rounded).weight(.heavy),
                                               color: line.mapColor, textColor: line.badgeTextColor,
-                                              round: LineBadge.isRound([line.id], in: city), spoken: line.id)
+                                              shape: LineBadge.shape(of: line.id, in: city), spoken: line.id)
                                         .opacity(line.id == selectedID ? 1 : 0.55)
                                         .padding(3)
                                         .overlay {
@@ -882,7 +882,7 @@ struct HomeMap: View {
                         HStack(spacing: 12) {
                             LineBadge(line: LineBadge.short(selected.id, in: city), font: .system(.title3, design: .rounded).weight(.heavy),
                                       color: selected.mapColor, textColor: selected.badgeTextColor,
-                                      round: LineBadge.isRound([selected.id], in: city), spoken: selected.id)
+                                      shape: LineBadge.shape(of: selected.id, in: city), spoken: selected.id)
                             VStack(alignment: .leading, spacing: 2) {
                                 if let stop = (picked ?? corner.first)?.stop {
                                     Text(stop.name).font(.headline).lineLimit(1)
@@ -1004,6 +1004,15 @@ struct HomeMap: View {
         return (north * cos(h) + east * sin(h)) / metersPerPoint - arrow.screenOffset(heading: heading).height
     }
 
+    /// The next two of a line, express trains with their diamond; "…" while they load.
+    @ViewBuilder private func waits(_ upcoming: [Departure]?, lineID: String) -> some View {
+        if let upcoming, !upcoming.isEmpty {
+            WaitsLabel(departures: upcoming, date: .now, count: 2, city: city, lineID: lineID)
+        } else {
+            Text(upcoming == nil ? "…" : "none")
+        }
+    }
+
     private func directionRow(_ arrow: StopArrow, color: Color) -> some View {
         let isPicked = arrow.id == picked?.id
         let departures = (cornerTimes[arrow.id] ?? []).filter { $0.time > .now.addingTimeInterval(-30) }
@@ -1022,7 +1031,7 @@ struct HomeMap: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
-                Text(cornerTimes[arrow.id] == nil ? "…" : Departure.waits(departures, from: .now, count: 2) ?? "none")
+                waits(cornerTimes[arrow.id] == nil ? nil : departures, lineID: selectedID ?? "")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
                     .monospacedDigit()
                     .lineLimit(1)
@@ -1059,7 +1068,7 @@ struct HomeMap: View {
                                     .font(.caption)
                                 LineBadge(line: LineBadge.short(other.line, in: city), font: .system(.subheadline, design: .rounded).weight(.heavy),
                                           color: mapLine?.mapColor ?? LineBadge.red, textColor: mapLine?.badgeTextColor ?? .white,
-                                          round: LineBadge.isRound([other.line], in: city), spoken: other.line)
+                                          shape: LineBadge.shape(of: other.line, in: city), spoken: other.line)
                                 if other.isNearby {
                                     // A short walk to another stop.
                                     Text(walkLabel(other))
@@ -1477,7 +1486,7 @@ struct HomeMap: View {
                                             .font(.caption)
                                         LineBadge(line: LineBadge.short(other.lineID, in: city), font: .system(.subheadline, design: .rounded).weight(.heavy),
                                                   color: line?.mapColor ?? LineBadge.red, textColor: line?.badgeTextColor ?? .white,
-                                                  round: LineBadge.isRound([other.lineID], in: city), spoken: other.lineID)
+                                                  shape: LineBadge.shape(of: other.lineID, in: city), spoken: other.lineID)
                                     }
                                     .padding(.horizontal, 6).padding(.vertical, 3)
                                     .background(on ? Color.primary.opacity(0.15) : .clear, in: Capsule())
@@ -1565,7 +1574,7 @@ struct HomeMap: View {
         return HStack(spacing: 10) {
             LineBadge(line: LineBadge.short(line.id, in: city), font: .system(.subheadline, design: .rounded).weight(.heavy),
                       color: line.mapColor, textColor: line.badgeTextColor,
-                      round: LineBadge.isRound([line.id], in: city), spoken: line.id)
+                      shape: LineBadge.shape(of: line.id, in: city), spoken: line.id)
                 .fixedSize()
             // Which way it goes from there, on the map as it's turned: the two ways from one stop tell apart.
             if let bearing = bearing(of: way) {
@@ -1581,7 +1590,7 @@ struct HomeMap: View {
                 Text(way.stopName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Text(wayTimes[way.id] == nil ? "…" : Departure.waits(upcoming, from: .now, count: 2) ?? "none")
+            waits(wayTimes[way.id] == nil ? nil : upcoming, lineID: line.id)
                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(upcoming.isEmpty ? Color.secondary : Color.green)
@@ -3312,11 +3321,11 @@ struct LineBadgesLayer: View {
         let text: String
         let color: Color
         let textColor: Color
-        let round: Bool
+        let shape: BadgeShape
         let spoken: String
 
         static func == (a: Badge, b: Badge) -> Bool {
-            a.id == b.id && a.leaving == b.leaving && a.text == b.text && a.color == b.color && a.round == b.round
+            a.id == b.id && a.leaving == b.leaving && a.text == b.text && a.color == b.color && a.shape == b.shape
                 && a.coordinate.latitude == b.coordinate.latitude && a.coordinate.longitude == b.coordinate.longitude
         }
     }
@@ -3362,7 +3371,7 @@ struct LineBadgesLayer: View {
         var body: some View {
             FadingBadge(leaving: badge.leaving) {
                 LineBadge(line: badge.text, font: .system(size: 12, weight: .heavy, design: .rounded),
-                          color: badge.color, textColor: badge.textColor, round: badge.round, spoken: badge.spoken)
+                          color: badge.color, textColor: badge.textColor, shape: badge.shape, spoken: badge.spoken)
                     .fixedSize()
                     .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
             }

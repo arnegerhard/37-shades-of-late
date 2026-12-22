@@ -1630,7 +1630,7 @@ struct ContentView: View {
                 let next = departures.first { $0.time > context.date.addingTimeInterval(-30) }
                 let showsTime = open.id != selection.id || feed.error == nil
                 // Up on the island, it leaves its outline here, still saying what's up there.
-                IslandPill(badges: open.badgeParts, round: open.roundBadge, next: showsTime ? next : nil, middle: open.stopName, dimmed: dimmed, lifted: watching)
+                IslandPill(badges: open.badgeParts.showing(express: showsTime ? next?.express : nil), round: open.roundBadge, next: showsTime ? next : nil, middle: open.stopName, dimmed: dimmed, lifted: watching)
                     .frame(height: 36)
                     // A little of the map through it, as through what else lies over the map.
                     .opacity(0.88)
@@ -2295,7 +2295,7 @@ private struct FavoriteStory: View {
         TimelineView(.everyMinute) { context in
             let next = departures?.first { $0.time > context.date.addingTimeInterval(-30) }
             VStack(spacing: 1) {
-                LineBadges(parts: favorite.badgeParts, font: .system(size: 10, weight: .heavy, design: .rounded), round: favorite.roundBadge)
+                LineBadges(parts: favorite.badgeParts.showing(express: next?.express), font: .system(size: 10, weight: .heavy, design: .rounded), round: favorite.roundBadge)
                     .lineLimit(1)
                     .minimumScaleFactor(0.3)
                     .frame(maxWidth: 36)

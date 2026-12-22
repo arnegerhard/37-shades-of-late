@@ -336,9 +336,10 @@ struct LockScreenView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: -2) {
-                // The line that comes next, for a combined stop.
-                Text(entry.rows.first.flatMap { row in entry.upcoming(row).first?.line.map { LineBadge.short($0, in: row.selection.city) } }
-                     ?? entry.rows.first?.selection.shortLineLabel ?? "–")
+                // The line that comes next, for a combined stop; with a diamond, an express train.
+                Text((entry.rows.first.flatMap { entry.upcoming($0).first?.express } == true ? "⬥" : "")
+                     + (entry.rows.first.flatMap { row in entry.upcoming(row).first?.line.map { LineBadge.short($0, in: row.selection.city) } }
+                     ?? entry.rows.first?.selection.shortLineLabel ?? "–"))
                     .font(.system(size: 11, weight: .heavy, design: .rounded))
                     .widgetAccentable()
                 if let row = entry.rows.first, let next = entry.upcoming(row).first {
@@ -359,7 +360,7 @@ struct LockScreenView: View {
             let name = [entry.cityTag(for: row, visible: 3), row.selection.shortLineLabel].compactMap { $0 }.joined(separator: " ")
             guard let next = entry.upcoming(row).first else { return "\(name) –" }
             let minutes = entry.minutes(until: next)
-            return "\(name) \(minutes == 0 ? "now" : "\(minutes)m")"
+            return "\(name) \(next.express == true ? "⬥" : "")\(minutes == 0 ? "now" : "\(minutes)m")"
         }
         return Text(parts.isEmpty ? "No favorites yet" : parts.joined(separator: " · "))
     }

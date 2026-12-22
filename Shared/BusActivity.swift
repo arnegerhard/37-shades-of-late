@@ -23,6 +23,8 @@ struct BusActivity: ActivityAttributes {
         var updatedAt: Date?
         /// How many stops the watched bus still has to go to get here, when it's on the map.
         var stopsAway: Int?
+        /// Whether the watched one is an express train (see `Departure.express`).
+        var nextIsExpress: Bool? = nil
     }
 
     /// The selection's id, to find its activity again.
@@ -59,7 +61,8 @@ extension BusActivity.ContentState {
         self.init(next: next.time, nextIsLive: next.isLive, after: after,
                   ends: min(start.addingTimeInterval(BusActivity.longest), after ?? next.time.addingTimeInterval(60)),
                   updatedAt: fetchedAt,
-                  stopsAway: next.vehicle.flatMap { vehicle in route.flatMap { route in stop.flatMap { Self.stops(from: vehicle, to: $0, along: route) } } })
+                  stopsAway: next.vehicle.flatMap { vehicle in route.flatMap { route in stop.flatMap { Self.stops(from: vehicle, to: $0, along: route) } } },
+                  nextIsExpress: next.express)
     }
 
     /// Stops from the one `vehicle` is nearest (before `stop`, within 400 m) to `stop`. As in the proxy's activities.ts.
@@ -137,7 +140,7 @@ struct BusActivityView: View {
     var body: some View {
         HStack(spacing: 10) {
             // Two to a row: the card has height to spare, and the text and times need the width.
-            LineBadges(parts: attributes.badgeParts, font: .system(.subheadline, design: .rounded).weight(.heavy),
+            LineBadges(parts: attributes.badgeParts.showing(express: state.nextIsExpress), font: .system(.subheadline, design: .rounded).weight(.heavy),
                        round: attributes.round ?? false, columns: 2)
                 .fixedSize()
             VStack(alignment: .leading, spacing: 1) {

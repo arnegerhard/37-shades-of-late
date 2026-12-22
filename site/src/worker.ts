@@ -99,6 +99,7 @@ async function card(request: Request, url: URL, env: Env, ctx: ExecutionContext)
     stop: ride.stop,
     minutes,
     live: upcoming[0]?.live ?? false,
+    express: upcoming.map((d) => Boolean(d.express)),
     lines: ride.combined ? upcoming.map((d) => d.line ?? "") : undefined,
     quip: minutes.length ? quip(minutes[0], said(upcoming[0].line || ride.first, url.searchParams.get("c") ?? "sf")) : `Schrödinger's ${ride.line}: both coming and not coming.`,
     map,
@@ -196,6 +197,9 @@ function isRound(ids: string[], city: string): boolean {
     : city === "dc" ? id in DC_METRO
     : city === "la" && id in LA_METRO);
 }
+
+/** Los Angeles' busways, squares where its rail lines are circles, as the app's (LineBadge.shape). */
+const isSquare = (id: string, city: string) => city === "la" && (id === "G" || id === "J");
 
 /** What a round badge says, as the app's (LineBadge.short): BART's Yellow a "Y", Sound Transit's
  * "1 Line" a "1", Boston's Red Line an "RL" (Red, Orange and Blue are lines in both cities). */
@@ -314,16 +318,16 @@ function badgeParts(ids: string[], city: string, published?: Colors): BadgePart[
     const main = plain.reduce((a, b) => (b.ids.length > a.ids.length ? b : a)).color;
     groups = [...groups.filter((g) => g.round), { color: main, round: false, ids: ids.filter((id) => plain.some((g) => g.ids.includes(id))) }];
   }
-  return groups.flatMap((g) => g.round
-    ? g.ids.map((id) => ({ label: short(id, city), color: g.color?.[0], dark: g.color?.[1], round: true }))
-    : [{ label: join(g.ids), color: g.color?.[0], dark: g.color?.[1], round: false }]);
+  return groups.flatMap((g): BadgePart[] => g.round
+    ? g.ids.map((id) => ({ label: short(id, city), color: g.color?.[0], dark: g.color?.[1], round: true, square: isSquare(id, city) }))
+    : [{ label: join(g.ids), color: g.color?.[0], dark: g.color?.[1], round: false, square: false }]);
 }
 
 /** One line's badge, as on the line map: round and in its color where it has one, else a rectangle
  * in its color or red. */
 function lineBadge(id: string, city: string, published?: Colors): BadgePart & { round: boolean } {
   const color = colorOf(id, city, published), round = isRound([id], city);
-  return { label: round ? short(id, city) : id, color: color?.[0], dark: color?.[1], round };
+  return { label: round ? short(id, city) : id, color: color?.[0], dark: color?.[1], round, square: isSquare(id, city) };
 }
 
 /** The line, stop and destination a shared link points to: /s?c=sf&l=37&s=13254&d=IB. Combined lines
@@ -358,7 +362,7 @@ async function lookUp(params: URLSearchParams): Promise<Ride | undefined> {
 }
 
 /** The link's departures, all its lines merged, as the page asks for them. */
-async function departures(params: URLSearchParams): Promise<{ time: string; live: boolean; line?: string; vehicle?: Point }[]> {
+async function departures(params: URLSearchParams): Promise<{ time: string; live: boolean; line?: string; express?: boolean; vehicle?: Point }[]> {
   const api = base(params);
   if (!api) return [];
   const query = new URLSearchParams({ stop: params.get("s") ?? "", line: params.get("l") ?? "", direction: params.get("d") ?? "", client: "web" });

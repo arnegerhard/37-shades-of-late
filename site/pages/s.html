@@ -31,6 +31,11 @@
   .badge { background: var(--red); color: #fff; border-radius: 9px; padding: 6px 10px; font: 900 22px/1 var(--round); white-space: nowrap; }
   /* New York's subway, Muni Metro, BART and Sound Transit: a circle per line, in its color. */
   .badge.round { border-radius: 999px; padding: 6px; min-width: 22px; text-align: center; }
+  .badge.square { border-radius: 7px; }
+  /* An express train's (New York's 6, 7 and F): the line's circle as a diamond, a little bigger, as on the signs. */
+  .badge.diamond { border-radius: 0; box-sizing: border-box; width: 2em; min-width: 0; height: 2em; padding: 0; line-height: 2em; margin: -.2em;
+                   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  .later .badge { display: inline-block; vertical-align: middle; font-size: 13px; margin: -.3em 0; }
   .badges { display: flex; gap: 4px; }
   .to { font: 800 21px/1.2 var(--round); }
   .stop { color: var(--muted); margin-top: 4px; }
@@ -147,7 +152,8 @@
   const parts = groups.flatMap((g) => (g.round ? g.ids.map((id) => ({ ...g, ids: [id] })) : [g]));
   $("badges").replaceChildren(...(parts.length ? parts : [{ ids }]).map((group) => {
     const span = document.createElement("span");
-    span.className = group.round ? "badge round" : "badge";
+    // Los Angeles' busways, the G and J, are squares; its rail lines, circles.
+    span.className = !group.round ? "badge" : city === "la" && /^[GJ]$/.test(group.ids[0]) ? "badge round square" : "badge round";
     // As the app's (LineBadge.short): Red, Orange and Blue are lines in both San Francisco and Boston.
     const labels = group.round ? group.ids.map((id) => city === "sf" ? BART[id] || id
       : city === "boston" ? (BOSTON[id] || [])[0] || id : city === "chicago" ? (CHICAGO[id] || [])[0] || id
@@ -160,6 +166,17 @@
     }
     return span;
   }));
+
+  /** An express train's badge (New York's diamond 6, 7 and F), for the waits after the first. */
+  function diamond(d) {
+    const id = d.line || ids[0], span = document.createElement("span");
+    span.className = "badge round diamond";
+    span.textContent = id;
+    span.setAttribute("aria-label", `${id} express`);
+    span.setAttribute("role", "img");
+    if (colorOf(id)) span.style.background = colorOf(id);
+    return span;
+  }
 
   function quip(minutes, which) {
     if (minutes < 4) return `Holy shit, the ${which} is real.`;
@@ -264,9 +281,12 @@
         $("mins").classList.toggle("scheduled", !upcoming[0].live);
         const later = upcoming.slice(1, 3);
         // Combined lines say which one each time is for: "the K, then L 9 · M 14 min".
-        const then = later.map((d) => (combined ? `${d.line} ` : "") + minutes(d)).join(" · ");
-        $("later").textContent = (combined ? `the ${upcoming[0].line}` : "") + (combined && later.length ? ", " : "")
-          + (later.length ? `then ${then} min` : "");
+        // An express train says so with its diamond: on its own line's badge up top for the first, else by its time.
+        const named = (d) => (d.express ? [diamond(d), " "] : combined ? [`${d.line} `] : []);
+        $("later").replaceChildren(...(combined ? ["the ", ...(upcoming[0].express ? [diamond(upcoming[0])] : [upcoming[0].line])] : []),
+          combined && later.length ? ", " : "", ...(later.length ? ["then "] : []),
+          ...later.flatMap((d, i) => [i ? " · " : "", ...named(d), String(minutes(d))]), later.length ? " min" : "");
+        if (!combined) $("badges").firstElementChild?.classList.toggle("diamond", Boolean(upcoming[0].express));
         $("quip").textContent = `“${quip(first, said(upcoming[0].line || line))}”`;
       } else {
         $("mins").textContent = "??";

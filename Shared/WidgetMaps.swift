@@ -261,7 +261,7 @@ struct MapWidgetView: View {
         return VStack(alignment: .leading, spacing: 2) {
             Spacer(minLength: 0)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                LineBadges(parts: row.selection.badgeParts, font: .system(.footnote, design: .rounded).weight(.heavy), round: row.selection.roundBadge)
+                LineBadges(parts: row.selection.badgeParts.showing(express: next?.express), font: .system(.footnote, design: .rounded).weight(.heavy), round: row.selection.roundBadge)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
