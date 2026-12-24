@@ -103,6 +103,8 @@ struct ContentView: View {
     @State private var reels: [City: String] = [:]
     /// Each city's picker, made afresh once a stop has been picked from it.
     @State private var pickerRounds: [City: Int] = [:]
+    /// How many times the search button has been tapped in each city: each has the picker start where the phone is.
+    @State private var searches: [City: Int] = [:]
     /// Two fingers moving a map, as they go, and which page's map (see `MapTouches`).
     @State private var mapGesture: (page: String, gesture: MapGesture)?
     /// Where the buttons along the side of a city's picker are.
@@ -960,6 +962,8 @@ struct ContentView: View {
         .contentShape(Circle())
         .onTapGesture {
             Journey.shared.tap("picker.open", "side")
+            // To the map, not to a stop open on it: where the phone is now, not where the map was left.
+            if browsing[city] == nil { searches[city, default: 0] += 1 }
             go(to: Self.pickerPage, in: city)
         }
         .id(Self.pickerPage)
@@ -1149,7 +1153,8 @@ struct ContentView: View {
         // it (see `onPicker`), the column down the side the way to the others.
         return HomeMap(city: city, expanded: true, picking: true, opened: true, topInset: insets.top + 120, bottomInset: insets.bottom,
                        kindsTop: citiesOpen ? nil : Self.kindsTop(insets),
-                       onScreen: page == city.rawValue && reel(in: city).wrappedValue == Self.pickerPage, onPick: picked)
+                       onScreen: page == city.rawValue && reel(in: city).wrappedValue == Self.pickerPage,
+                       searches: searches[city] ?? 0, onPick: picked)
             .id(pickerRounds[city] ?? 0)
             .overlay(alignment: .top) {
                 if first, !welcomeGone.contains(city) {
@@ -1906,13 +1911,25 @@ final class LocationAccess: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// Where the phone is now, or a minute ago; nil if not allowed or not to be had.
+    /// The last place known, if it's no more than a quarter of an hour old.
+    private var recent: CLLocation? {
+        [last, manager.location].compactMap { $0 }.max { $0.timestamp < $1.timestamp }
+            .flatMap { $0.timestamp.timeIntervalSinceNow > -15 * 60 ? $0 : nil }
+    }
+
+    /// Where the phone is now, or a minute ago. Slow to say, or unable to (down in a station), where it was a few
+    /// minutes ago; nil if not allowed or not to be had.
     func here() async -> CLLocation? {
         guard allowed else { return nil }
         if let last, last.timestamp.timeIntervalSinceNow > -60 { return last }
         return await withCheckedContinuation { continuation in
             waiting.append(continuation)
-            if waiting.count == 1 { manager.requestLocation() }
+            guard waiting.count == 1 else { return }
+            manager.requestLocation()
+            Task {
+                try? await Task.sleep(for: .seconds(2))
+                if let recent { finish(recent) }
+            }
         }
     }
 
@@ -1936,7 +1953,7 @@ final class LocationAccess: NSObject, CLLocationManagerDelegate {
     }
 
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        Task { @MainActor in finish(nil) }
+        Task { @MainActor in finish(recent) }
     }
 
     private func finish(_ location: CLLocation?) {

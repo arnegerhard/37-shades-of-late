@@ -50,6 +50,8 @@ struct HomeMap: View {
     var pulled: CGFloat = 0
     /// Whether the map is the page in sight (the picker's may be laid out beside the one showing).
     var onScreen = true
+    /// How many times the search button's been tapped: each time, the picker starts where the phone is again.
+    var searches = 0
     /// Picking, where the buttons choosing which kinds of lines show go: from the top, under the ?. None, no buttons.
     var kindsTop: CGFloat? = nil
     let onPick: (Selection) -> Void
@@ -123,7 +125,7 @@ struct HomeMap: View {
     @State private var camera: MapCamera?
     /// Whether the picker has started where the phone is (see `startHere`), and where it is, to slide under
     /// the circle once the map has zoomed in there.
-    @State private var startedHere = false
+    @State private var startedRound: Int?
     @State private var hereToCircle: CLLocationCoordinate2D?
     /// Back after hours away (see `AwayFromApp`): the picker starts where the phone is again.
     @State private var returns = 0
@@ -226,7 +228,7 @@ struct HomeMap: View {
 
     init(city: City, open: Selection? = nil, feed: DepartureFeed? = nil, expanded: Bool = false, picking: Bool = false, opened: Bool = false, topInset: CGFloat = 0,
          bottomInset: CGFloat = 0, leadingInset: CGFloat = 0, hiddenBottom: CGFloat = 0, cropped: CGFloat = 0, gesture: MapGesture? = nil, tap: MapTap? = nil, editing: Selection? = nil, pulled: CGFloat = 0,
-         kindsTop: CGFloat? = nil, onScreen: Bool = true, onPick: @escaping (Selection) -> Void = { _ in }) {
+         kindsTop: CGFloat? = nil, onScreen: Bool = true, searches: Int = 0, onPick: @escaping (Selection) -> Void = { _ in }) {
         self.city = city
         self.open = open
         self.feed = feed
@@ -244,6 +246,7 @@ struct HomeMap: View {
         self.pulled = pulled
         self.kindsTop = kindsTop
         self.onScreen = onScreen
+        self.searches = searches
         self.onPick = onPick
         _hiddenKinds = State(initialValue: LineKind.hidden(in: city))
         _position = State(initialValue: .region(city.region))
@@ -509,7 +512,7 @@ struct HomeMap: View {
                 drawnCircleLineIDs = circleLineIDs
                 visibleRect = $0.rect
                 camera = $0.camera
-                if onScreen, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot) }
+                if onScreen, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot, metersPerPoint: Self.startMetersPerPoint) }
                 measure($0.rect, settled: true)
                 cull($0.rect)
                 if let middle = proxy.convert(circleSpot, from: .local) { gather(around: middle) }
@@ -532,15 +535,14 @@ struct HomeMap: View {
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { mapFrame = $0 }
             // The picker, opening: at the corner the phone is on, when the user allowed the app to know.
             .task(id: StartHere(picking: picking && editing == nil && open == nil, allowed: LocationAccess.shared.allowed,
-                                placed: camera != nil, returns: returns)) { await startHere() }
+                                placed: camera != nil, round: startRound)) { await startHere() }
             // Zoomed in to the phone out of sight: under the circle once in sight, where the proxy can tell.
             .onChange(of: onScreen) {
-                if onScreen, !moving, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot) }
+                if onScreen, !moving, let here = hereToCircle { hereToCircle = nil; center(on: here, proxy: proxy, under: circlingSpot, metersPerPoint: Self.startMetersPerPoint) }
             }
             .onReceive(NotificationCenter.default.publisher(for: AwayFromApp.backNotification)) { _ in
                 // Every kind of line back on the map: the buses left off for the last trip may be the next one's.
                 if !hiddenKinds.isEmpty { hiddenKinds = [] }
-                startedHere = false
                 returns += 1
             }
             .onChange(of: picking) {
@@ -1290,22 +1292,28 @@ struct HomeMap: View {
     }
 
     /// What has the picker start where the phone is: picking a new stop, allowed to know where it is, the
-    /// map in place, and how many times the app's been come back to after hours away.
+    /// map in place, and which start it is (see `startRound`).
     private struct StartHere: Equatable {
         let picking: Bool
         let allowed: Bool
         let placed: Bool
-        let returns: Int
+        let round: Int
     }
+
+    /// One more each time the picker's to start where the phone is again: searching, or back after hours away.
+    private var startRound: Int { searches + returns }
 
     /// Finds where the phone is and, in this city and nothing picked yet, has the map go there: zoomed in to
     /// the stops, the phone under the circle. Worked out from the map's size rather than asked of its proxy,
     /// which isn't to be asked after an await, and answers oddly for a page out of sight.
     private func startHere() async {
-        guard picking, editing == nil, open == nil, camera != nil, !startedHere, LocationAccess.shared.allowed else { return }
+        guard picking, editing == nil, open == nil, camera != nil, startedRound != startRound, LocationAccess.shared.allowed else { return }
+        let round = startRound
+        // Searching again: a line left picked on the map the last time isn't what's wanted now.
+        if round > 0, selectedID != nil { deselect() }
         guard let here = await LocationAccess.shared.here()?.coordinate, !Task.isCancelled, selectedID == nil,
               city.region.contains(here), mapSize.width > 0, mapSize.height > 0 else { return }
-        startedHere = true
+        startedRound = round
         Journey.shared.tap("picker.here")
         // In to the stops first, the phone in the middle; then, resting there in sight, slid up under the circle
         // (see `onMapCameraChange` and `onScreen`), which takes the map's proxy.
@@ -1328,11 +1336,17 @@ struct HomeMap: View {
 
     /// Slides the map so `coordinate` is under the circle (or `under` another spot), as far in as it is now.
     /// Closer in, if that's what it takes for the stops there to show, and with them the circle.
-    private func center(on coordinate: CLLocationCoordinate2D, proxy: MapProxy, under: CGPoint? = nil) {
+    /// With `metersPerPoint`, as far in as that, wherever the zoom there was stopped on its way.
+    private func center(on coordinate: CLLocationCoordinate2D, proxy: MapProxy, under: CGPoint? = nil, metersPerPoint: Double? = nil) {
         guard let camera, let visibleRect, let middle = proxy.convert(CGPoint(x: mapSize.width / 2, y: shownHeight / 2), from: .local),
               let spot = proxy.convert(under ?? circleSpot, from: .local)
         else { return }
-        let zoom = sizeShowingStops(around: coordinate, from: visibleRect.size).width / visibleRect.width
+        var size = visibleRect.size
+        if let metersPerPoint {
+            let width = mapSize.width * metersPerPoint / MKMetersPerMapPointAtLatitude(coordinate.latitude)
+            size = MKMapSize(width: width, height: size.height * width / size.width)
+        }
+        let zoom = sizeShowingStops(around: coordinate, from: size).width / visibleRect.width
         // The circle is above the map's middle by this much (less, closer in); the camera's center goes
         // that much below the stop.
         let shift = CLLocationCoordinate2D(latitude: (middle.latitude - spot.latitude) * zoom,
