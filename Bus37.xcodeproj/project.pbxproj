@@ -14,14 +14,18 @@
 		898E3C84015A68E8D5BA1FC6 /* Bus37Widget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68DEEC5502B95B81890DC62F /* Bus37Widget.swift */; };
 		A44E7C0A1C0B4E37A1B2C3A2 /* RouteMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44E7C0A1C0B4E37A1B2C3A1 /* RouteMap.swift */; };
 		A44E7C0A1C0B4E37A1B2C3A4 /* Sharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44E7C0A1C0B4E37A1B2C3A3 /* Sharing.swift */; };
+		AA1E7C0A1C0B4E37A1B2C302 /* BusActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */; };
+		AA1E7C0A1C0B4E37A1B2C303 /* BusActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */; };
+		AA1E7C0A1C0B4E37A1B2C305 /* BusActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C304 /* BusActivities.swift */; };
+		B37A0C0A1C0B4E37A1B2C302 /* WidgetMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */; };
+		B37A0C0A1C0B4E37A1B2C303 /* WidgetMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */; };
+		B37A0C0A1C0B4E37A1B2C305 /* WidgetMapPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C304 /* WidgetMapPainter.swift */; };
+		B37A0C0A1C0B4E37A1B2C307 /* Trips.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C306 /* Trips.swift */; };
 		B55E7C0A1C0B4E37A1B2C3B2 /* LineMapPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B55E7C0A1C0B4E37A1B2C3B1 /* LineMapPicker.swift */; };
 		B55E7C0A1C0B4E37A1B2C3D4 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A55E7C0A1C0B4E37A1B2C3D4 /* Assets.xcassets */; };
 		C66E7C0A1C0B4E37A1B2C3C2 /* DepartureFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = C66E7C0A1C0B4E37A1B2C3C1 /* DepartureFeed.swift */; };
 		D11E7C0A1C0B4E37A1B2C3D2 /* LineBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E7C0A1C0B4E37A1B2C3D1 /* LineBadge.swift */; };
 		D11E7C0A1C0B4E37A1B2C3D3 /* LineBadge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E7C0A1C0B4E37A1B2C3D1 /* LineBadge.swift */; };
-		F99E7C0A1C0B4E37A1B2C3F2 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */; };
-		F99E7C0A1C0B4E37A1B2C3F3 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */; };
-		F99E7C0A1C0B4E37A1B2C3F5 /* JourneyTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F4 /* JourneyTracking.swift */; };
 		D11E7C0A1C0B4E37A1B2C3D5 /* StopPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D11E7C0A1C0B4E37A1B2C3D4 /* StopPicker.swift */; };
 		D77E7C0A1C0B4E37A1B2C400 /* linemap-sf.json in Resources */ = {isa = PBXBuildFile; fileRef = D77E7C0A1C0B4E37A1B2C300 /* linemap-sf.json */; };
 		D77E7C0A1C0B4E37A1B2C401 /* linemap-seattle.json in Resources */ = {isa = PBXBuildFile; fileRef = D77E7C0A1C0B4E37A1B2C301 /* linemap-seattle.json */; };
@@ -42,15 +46,11 @@
 		E88E7C0A1C0B4E37A1B2C3E2 /* WidgetGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88E7C0A1C0B4E37A1B2C3E1 /* WidgetGuide.swift */; };
 		E88E7C0A1C0B4E37A1B2C3E4 /* CityMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E88E7C0A1C0B4E37A1B2C3E3 /* CityMap.swift */; };
 		F33E7C0A1C0B4E37A1B2C3F2 /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33E7C0A1C0B4E37A1B2C3F1 /* WidgetViews.swift */; };
-		B37A0C0A1C0B4E37A1B2C302 /* WidgetMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */; };
-		B37A0C0A1C0B4E37A1B2C303 /* WidgetMaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */; };
-		B37A0C0A1C0B4E37A1B2C305 /* WidgetMapPainter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C304 /* WidgetMapPainter.swift */; };
-		B37A0C0A1C0B4E37A1B2C307 /* Trips.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37A0C0A1C0B4E37A1B2C306 /* Trips.swift */; };
 		F33E7C0A1C0B4E37A1B2C3F3 /* WidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33E7C0A1C0B4E37A1B2C3F1 /* WidgetViews.swift */; };
-		AA1E7C0A1C0B4E37A1B2C302 /* BusActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */; };
-		AA1E7C0A1C0B4E37A1B2C303 /* BusActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */; };
-		AA1E7C0A1C0B4E37A1B2C305 /* BusActivities.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1E7C0A1C0B4E37A1B2C304 /* BusActivities.swift */; };
 		F33E7C0A1C0B4E37A1B2C3F5 /* Screenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = F33E7C0A1C0B4E37A1B2C3F4 /* Screenshots.swift */; };
+		F99E7C0A1C0B4E37A1B2C3F2 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */; };
+		F99E7C0A1C0B4E37A1B2C3F3 /* Journey.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */; };
+		F99E7C0A1C0B4E37A1B2C3F5 /* JourneyTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = F99E7C0A1C0B4E37A1B2C3F4 /* JourneyTracking.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -86,12 +86,15 @@
 		A44E7C0A1C0B4E37A1B2C3A1 /* RouteMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMap.swift; sourceTree = "<group>"; };
 		A44E7C0A1C0B4E37A1B2C3A3 /* Sharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sharing.swift; sourceTree = "<group>"; };
 		A55E7C0A1C0B4E37A1B2C3D4 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusActivity.swift; sourceTree = "<group>"; };
+		AA1E7C0A1C0B4E37A1B2C304 /* BusActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusActivities.swift; sourceTree = "<group>"; };
+		B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMaps.swift; sourceTree = "<group>"; };
+		B37A0C0A1C0B4E37A1B2C304 /* WidgetMapPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMapPainter.swift; sourceTree = "<group>"; };
+		B37A0C0A1C0B4E37A1B2C306 /* Trips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trips.swift; sourceTree = "<group>"; };
 		B55E7C0A1C0B4E37A1B2C3B1 /* LineMapPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineMapPicker.swift; sourceTree = "<group>"; };
 		C50260F10B288288F1E6B27E /* Bus37App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bus37App.swift; sourceTree = "<group>"; };
 		C66E7C0A1C0B4E37A1B2C3C1 /* DepartureFeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DepartureFeed.swift; sourceTree = "<group>"; };
 		D11E7C0A1C0B4E37A1B2C3D1 /* LineBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LineBadge.swift; sourceTree = "<group>"; };
-		F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journey.swift; sourceTree = "<group>"; };
-		F99E7C0A1C0B4E37A1B2C3F4 /* JourneyTracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JourneyTracking.swift; sourceTree = "<group>"; };
 		D11E7C0A1C0B4E37A1B2C3D4 /* StopPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StopPicker.swift; sourceTree = "<group>"; };
 		D11E7C0A1C0B4E37A1B2C3D6 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		D11E7C0A1C0B4E37A1B2C3D7 /* Widget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Widget.entitlements; sourceTree = "<group>"; };
@@ -116,12 +119,9 @@
 		EB449D2345F5DB25B69A43D1 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		EF6ADF668367D1EF59DBD90C /* Bus37.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Bus37.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F33E7C0A1C0B4E37A1B2C3F1 /* WidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetViews.swift; sourceTree = "<group>"; };
-		B37A0C0A1C0B4E37A1B2C301 /* WidgetMaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMaps.swift; sourceTree = "<group>"; };
-		B37A0C0A1C0B4E37A1B2C304 /* WidgetMapPainter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetMapPainter.swift; sourceTree = "<group>"; };
-		B37A0C0A1C0B4E37A1B2C306 /* Trips.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trips.swift; sourceTree = "<group>"; };
-		AA1E7C0A1C0B4E37A1B2C301 /* BusActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusActivity.swift; sourceTree = "<group>"; };
-		AA1E7C0A1C0B4E37A1B2C304 /* BusActivities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BusActivities.swift; sourceTree = "<group>"; };
 		F33E7C0A1C0B4E37A1B2C3F4 /* Screenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Screenshots.swift; sourceTree = "<group>"; };
+		F99E7C0A1C0B4E37A1B2C3F1 /* Journey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Journey.swift; sourceTree = "<group>"; };
+		F99E7C0A1C0B4E37A1B2C3F4 /* JourneyTracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JourneyTracking.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -272,7 +272,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 2720;
 			};
 			buildConfigurationList = 2A1F3170840F70F25C5785B0 /* Build configuration list for PBXProject "Bus37" */;
 			developmentRegion = en;
@@ -384,7 +384,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
-				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Widget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -404,7 +403,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -452,10 +450,12 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -471,12 +471,13 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;
@@ -487,7 +488,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = Widget/Widget.entitlements;
-				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Widget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -536,10 +536,12 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 22;
+				CURRENT_PROJECT_VERSION = 24;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -549,11 +551,12 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.3;
+				MARKETING_VERSION = 1.5;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 5.0;
@@ -566,7 +569,6 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				DEVELOPMENT_TEAM = DLJLEZ2Y6W;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
