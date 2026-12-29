@@ -737,6 +737,42 @@ enum TransitService {
         return departures
     }
 
+    // MARK: What the widgets show
+    //
+    // Each widget notes the times it was last given. The app, open and with newer ones, has the widgets fetch
+    // again when theirs have gone wrong: opened from the Lock Screen, it isn't to say one thing and the widget
+    // another. iOS doesn't count reloads against a widget's budget while the app is open.
+
+    private struct ShownTimes: Codable {
+        let at: Date
+        let times: [String: [Date]]
+    }
+
+    private static let shownPrefix = "widgetShown-"
+
+    /// Notes what the widget called `widget` (its size, and whether it's a map's) shows from now on.
+    static func noteShown(_ rows: [WidgetRow], in widget: String) {
+        let shown = ShownTimes(at: .now, times: Dictionary(rows.map { ($0.selection.id, $0.departures.prefix(10).map(\.time)) },
+                                                           uniquingKeysWith: { first, _ in first }))
+        AppGroup.defaults.set(try? JSONEncoder().encode(shown), forKey: shownPrefix + widget)
+    }
+
+    /// Whether some widget shows other times for `selection` than `departures`: either of its next two a minute
+    /// or more off. Not one that hasn't fetched in half a day: it's likely been taken off.
+    static func widgetsAreOff(_ departures: [Departure], for selection: Selection, widgets: [String]) -> Bool {
+        let past = Date.now.addingTimeInterval(-30)
+        func next(_ times: [Date]) -> [Date] { Array(times.filter { $0 > past }.prefix(2)) }
+        let actual = next(departures.map(\.time))
+        return widgets.contains { widget in
+            guard let data = AppGroup.defaults.data(forKey: shownPrefix + widget),
+                  let noted = try? JSONDecoder().decode(ShownTimes.self, from: data), noted.at.timeIntervalSinceNow > -12 * 3600,
+                  let times = noted.times[selection.id]
+            else { return false }
+            let shown = next(times)
+            return shown.count != actual.count || zip(shown, actual).contains { abs($0.timeIntervalSince($1)) >= 60 }
+        }
+    }
+
     // MARK: Line data, available instantly
     //
     // Lines, their map shapes and stops change only with service changes, a few times a year. So they

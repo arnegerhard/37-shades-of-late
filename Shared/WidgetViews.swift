@@ -431,3 +431,21 @@ struct CityTag: View {
             .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.6), lineWidth: 1))
     }
 }
+
+/// Has the widgets fetch again when the app, open, has newer times than they show (see `TransitService.noteShown`).
+enum WidgetsInStep {
+    static let families: [WidgetFamily] = [.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular, .accessoryInline]
+
+    static func name(_ family: WidgetFamily, isMap: Bool) -> String { "\(isMap ? "map" : "list")-\(family.rawValue)" }
+
+    @MainActor private static var reloadedAt = Date.distantPast
+
+    /// At most every half a minute: a widget whose fetch failed, or that hasn't got to it yet, isn't hurried.
+    @MainActor static func check(_ departures: [Departure], for selection: Selection) {
+        guard Date.now.timeIntervalSince(reloadedAt) > 30,
+              TransitService.widgetsAreOff(departures, for: selection, widgets: families.flatMap { [name($0, isMap: false), name($0, isMap: true)] })
+        else { return }
+        reloadedAt = .now
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+}

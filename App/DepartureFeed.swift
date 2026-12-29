@@ -54,6 +54,7 @@ final class DepartureFeed {
                 loaded = selection
                 updatedAt = .now
             }
+            WidgetsInStep.check(latest.departures, for: selection)
             // A stop being watched from the Dynamic Island gets the new times too.
             BusActivities.shared.update(selection, departures: latest.departures, fetchedAt: latest.refresh.fetchedAt)
         } catch {
@@ -82,7 +83,9 @@ final class FavoritesFeed {
                 }
                 for await (id, latest) in group where !Task.isCancelled {
                     // Keep the last known times when a refresh fails (bad connection).
-                    if let latest { departures[id] = latest }
+                    guard let latest else { continue }
+                    departures[id] = latest
+                    if let favorite = favorites.first(where: { $0.id == id }) { WidgetsInStep.check(latest, for: favorite) }
                 }
             }
             try? await Task.sleep(for: .seconds(70))

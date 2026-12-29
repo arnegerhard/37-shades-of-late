@@ -68,6 +68,7 @@ func loadEntries(for family: WidgetFamily, pinned: Selection? = nil) async -> [D
             for await row in group { rows.append(row) }
             return rows.sorted { $0.0 < $1.0 }.map(\.1)
         }
+        TransitService.noteShown(rows, in: WidgetsInStep.name(family, isMap: pinned != nil))
         let error = rows.allSatisfy(\.failed) ? "Departures are late too" : nil
         return (0..<15).map { DeparturesEntry(date: now + Double($0) * 60, rows: rows, error: error, pinned: pinned?.id) }
 }
