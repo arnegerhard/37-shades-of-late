@@ -173,6 +173,10 @@ struct HomeMap: View {
     @State private var circleCodes: [String] = []
     /// A line at the circle's stops whose stops couldn't be had just now, to ask for again.
     @State private var circleLinesMissing = false
+    /// The circle's stops as last looked up: with no lines to show for them, the list says so instead of turning.
+    @State private var circleLooked: [String] = []
+    /// How many times "Try again" was tapped there.
+    @State private var circleTries = 0
     @State private var circleStops: [CircleStop] = []
     /// The lines in the circle as the map last came to rest (see `circleLineIDs`), and whether it's moving.
     @State private var drawnCircleLineIDs: Set<String> = []
@@ -761,7 +765,9 @@ struct HomeMap: View {
                 }
             }
         }
-        .task(id: circleCodes) {
+        .task(id: CircleLookup(codes: circleCodes, linesReady: !lines.isEmpty, tries: circleTries)) {
+            // The stops can be there before the city's lines: nothing to find at them until those are too.
+            guard !lines.isEmpty, !circleCodes.isEmpty else { return }
             // A moment's rest first: a pan drags stops in and out of the circle.
             try? await Task.sleep(for: .seconds(0.25))
             guard !Task.isCancelled else { return }
@@ -769,7 +775,7 @@ struct HomeMap: View {
             for attempt in 0..<4 {
                 let found = await lookUpCircle(circleCodes)
                 guard !Task.isCancelled else { return }
-                withAnimation(.snappy(duration: 0.2)) { circleStops = found }
+                withAnimation(.snappy(duration: 0.2)) { circleStops = found; circleLooked = circleCodes }
                 resolveFocus()
                 guard circleLinesMissing, attempt < 3 else { break }
                 try? await Task.sleep(for: .seconds(5 * Double(attempt + 1)))
@@ -1291,6 +1297,13 @@ struct HomeMap: View {
         if codes != circleCodes { circleCodes = codes }
     }
 
+    /// What the circle's lines are looked up for: its stops, once the city's lines are there, and again when asked to.
+    private struct CircleLookup: Equatable {
+        let codes: [String]
+        let linesReady: Bool
+        let tries: Int
+    }
+
     /// What has the picker start where the phone is: picking a new stop, allowed to know where it is, the
     /// map in place, and which start it is (see `startRound`).
     private struct StartHere: Equatable {
@@ -1388,8 +1401,9 @@ struct HomeMap: View {
         let stops = codes.compactMap { code in stopsAround.first { $0.code == code } }
         var linesAt = Dictionary(stops.compactMap { s in s.lines.map { (s.code, $0) } }, uniquingKeysWith: { a, _ in a })
         let asking = stops.filter { $0.lines == nil }.map(\.code)
-        if !asking.isEmpty, let found = try? await TransitService.linesAtStops(asking, in: city) {
-            for line in found where !(linesAt[line.stop ?? asking[0]] ?? []).contains(line.line) {
+        let asked = asking.isEmpty ? [] : try? await TransitService.linesAtStops(asking, in: city)
+        if let asked {
+            for line in asked where !(linesAt[line.stop ?? asking[0]] ?? []).contains(line.line) {
                 linesAt[line.stop ?? asking[0], default: []].append(line.line)
             }
         }
@@ -1405,7 +1419,10 @@ struct HomeMap: View {
         let city = city
         // Only the lines whose stops came: one that didn't (the proxy out of 511 requests for the hour, the
         // network gone a moment) is asked for again next time, not left off the circle for good.
-        let loaded = await withTaskGroup(of: (String, [Direction]?).self) { group in
+        // One slow to come doesn't hold up the rest: after a moment, those that have are listed.
+        circleLinesMissing = false
+        await withTaskGroup(of: (String, [Direction]?)?.self) { group in
+            group.addTask { try? await Task.sleep(for: .seconds(1.5)); return nil }
             for line in wanted {
                 group.addTask {
                     var loaded = TransitService.cachedDirections(for: line.line, in: city)
@@ -1413,12 +1430,26 @@ struct HomeMap: View {
                     return (line.id, loaded)
                 }
             }
-            var all: [String: [Direction]] = [:]
-            for await (id, loaded) in group { if let loaded, !loaded.isEmpty { all[id] = loaded } }
-            return all
+            var left = wanted.count, listing = false
+            while left > 0, let next = await group.next() {
+                if let (id, loaded) = next {
+                    left -= 1
+                    if let loaded, !loaded.isEmpty { circleDirections[id] = loaded }
+                } else {
+                    listing = true
+                }
+                guard listing, left > 0, !Task.isCancelled, codes == circleCodes else { continue }
+                let found = circleStops(at: stops, lines: linesAt)
+                if !found.isEmpty { withAnimation(.snappy(duration: 0.2)) { circleStops = found } }
+            }
+            group.cancelAll()
         }
-        circleDirections.merge(loaded) { _, new in new }
-        circleLinesMissing = wanted.contains { circleDirections[$0.id] == nil }
+        circleLinesMissing = asked == nil || wanted.contains { circleDirections[$0.id] == nil }
+        return circleStops(at: stops, lines: linesAt)
+    }
+
+    /// The ways out of `stops`, from the lines whose stops have come so far.
+    private func circleStops(at stops: [MapStop], lines linesAt: [String: [String]]) -> [CircleStop] {
         let directions = circleDirections
         // Each way from each stop, by the stop's name: the two sides of a street (or the corners of
         // an intersection) that share one are one place to riders.
@@ -1567,7 +1598,22 @@ struct HomeMap: View {
                             .accessibilityLabel("Line \(way.line.id) to \(way.direction.destination), from \(way.stopName)")
                     }
                     if !circleCodes.isEmpty, ways.isEmpty {
-                        ProgressView().frame(maxWidth: .infinity)
+                        if circleLooked != circleCodes {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else if circleLinesMissing {
+                            HStack {
+                                Text("The lines here didn't show up.").font(.subheadline)
+                                Spacer()
+                                Button("Try again") {
+                                    Journey.shared.tap("picker.circle.retry")
+                                    circleLooked = []
+                                    circleTries += 1
+                                }
+                                .font(.subheadline.weight(.semibold))
+                            }
+                        } else {
+                            Text("Nothing to catch here. Slide the circle to another stop.").font(.subheadline)
+                        }
                     }
                 }
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { circleRowsHeight = $0 }

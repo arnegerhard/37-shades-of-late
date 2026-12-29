@@ -840,7 +840,7 @@ enum TransitService {
         if let cached = LineData.load(name, as: DirectionsResponse.self, maxAge: 7 * 86_400) {
             return cached.directions
         }
-        let data = try await fetch(url(city, "lines").appending(path: line.id), client: client)
+        let data = try await fetch(url(city, "lines").appending(path: line.id), client: client, timeout: 10)
         let response = try decoder.decode(DirectionsResponse.self, from: data)
         LineData.save(data, as: name)
         return response.directions
@@ -870,7 +870,7 @@ enum TransitService {
         struct Response: Decodable { let lines: [StopLine] }
         var components = URLComponents(url: url(city, "stop"), resolvingAgainstBaseURL: false)!
         components.queryItems = [URLQueryItem(name: "stop", value: stops.prefix(40).joined(separator: ","))]
-        let response: Response = try await get(components.url!, client: .app)
+        let response: Response = try await get(components.url!, client: .app, timeout: 10)
         return response.lines
     }
 
@@ -937,16 +937,17 @@ enum TransitService {
         baseURL.appending(path: city.pathPrefix + path)
     }
 
-    private static func get<T: Decodable>(_ url: URL, client: Client) async throws -> T {
-        try decoder.decode(T.self, from: try await fetch(url, client: client))
+    private static func get<T: Decodable>(_ url: URL, client: Client, timeout: TimeInterval = 60) async throws -> T {
+        try decoder.decode(T.self, from: try await fetch(url, client: client, timeout: timeout))
     }
 
-    fileprivate static func fetch(_ url: URL, client: Client) async throws -> Data {
+    /// `timeout`: how long to wait on a connection that's gone quiet, in seconds.
+    fileprivate static func fetch(_ url: URL, client: Client, timeout: TimeInterval = 60) async throws -> Data {
         #if DEBUG
         // Launch with `-simulateOffline YES` to check what the app shows without a connection.
         if UserDefaults.standard.bool(forKey: "simulateOffline") { throw URLError(.notConnectedToInternet) }
         #endif
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         // Anonymous usage statistics; see recordUsage in the proxy.
         request.setValue(AppGroup.installID, forHTTPHeaderField: "X-Install-ID")
         request.setValue(client.rawValue, forHTTPHeaderField: "X-Client")
